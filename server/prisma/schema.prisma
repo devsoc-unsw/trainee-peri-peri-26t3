@@ -1,0 +1,126 @@
+// DevDash database. Models follow the schemas in openapi.yaml.
+// After changing this file run `npx prisma migrate dev --name <what-changed>` (from server/).
+// Docs: https://www.prisma.io/docs/orm/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RunStatus {
+  question // waiting for an answer, clock running
+  fact // fact card open, clock paused
+  escaped
+  eaten
+  abandoned
+}
+
+enum RunOutcome {
+  escaped
+  eaten
+}
+
+/// Someone who picked a username at the booth.
+model Player {
+  id            String   @id @default(uuid()) @db.Uuid
+  username      String   @unique
+  /// Lower-case copy of username, so "Jacc" and "jacc" can't both exist.
+  usernameLower String   @unique
+  /// SHA-256 hash of the player's token. The token itself is never stored.
+  tokenHash     String   @unique
+  /// Hidden players don't appear on public leaderboards.
+  hidden        Boolean  @default(false)
+  /// For user accounts later. Always null for now.
+  accountId     String?  @db.Uuid
+  createdAt     DateTime @default(now())
+
+  runs Run[]
+}
+
+/// One 90-second attempt.
+model Run {
+  id        String    @id @default(uuid()) @db.Uuid
+  playerId  String    @db.Uuid
+  player    Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  eventId   String?   @db.Uuid
+  event     Event?    @relation(fields: [eventId], references: [id])
+  /// Which game mode's rules apply (a file in src/modes/). "chase" for now.
+  mode      String    @default("chase")
+  /// Extra state for game modes added later. Chase leaves it empty.
+  modeState Json      @default("{}")
+  status    RunStatus @default(question)
+
+  /// Metres between explorer and monster. This is the score.
+  gapM      Float
+  streak    Int       @default(0)
+  answered  Int       @default(0)
+  correct   Int       @default(0)
+  /// Answering time used so far, in ms (fact-card pauses don't count).
+  elapsedMs Int       @default(0)
+
+  /// The question on screen right now, and when it was shown.
+  currentQuestionId String?   @db.Uuid
+  questionShownAt   DateTime?
+  /// When the fact card opened (the clock is paused while it's open).
+  factOpenedAt      DateTime?
+
+  /// Set when the run ends.
+  outcome    RunOutcome?
+  survivedMs Int?
+  startedAt  DateTime    @default(now())
+  finishedAt DateTime?
+
+  answers Answer[]
+}
+
+model Question {
+  id           String   @id @default(uuid()) @db.Uuid
+  text         String
+  /// Always 4 options.
+  options      String[]
+  /// Which option (0-3) is right.
+  correctIndex Int
+  /// Shown on the fact card after answering.
+  fact         String
+  learnMoreUrl String?
+  /// One of the QuestionCategory values in openapi.yaml, e.g. "tech-trivia".
+  category     String
+  /// 1 (easy) to 3 (hard)
+  difficulty   Int
+  /// Questions with a tag only show up during the event with that tag.
+  eventTag     String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  answers Answer[]
+}
+
+/// One answered question in a run.
+model Answer {
+  id          String   @id @default(uuid()) @db.Uuid
+  runId       String   @db.Uuid
+  run         Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  questionId  String   @db.Uuid
+  question    Question @relation(fields: [questionId], references: [id])
+  choiceIndex Int
+  correct     Boolean
+  responseMs  Int
+  gapDeltaM   Float
+  createdAt   DateTime @default(now())
+}
+
+/// A booth event, e.g. O-Week.
+model Event {
+  id               String   @id @default(uuid()) @db.Uuid
+  slug             String   @unique
+  name             String
+  startsOn         DateTime @db.Date
+  endsOn           DateTime @db.Date
+  questionEventTag String?
+
+  runs Run[]
+}

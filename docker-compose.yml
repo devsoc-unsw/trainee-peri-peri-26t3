@@ -1,0 +1,20 @@
+# Local Postgres for DevDash.
+#   Start: docker compose up -d     Stop: docker compose down
+#   Wipe all data: docker compose down -v
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: devdash-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: devdash
+      POSTGRES_PASSWORD: devdash
+      POSTGRES_DB: devdash
+    ports:
+      # Laptop port 5433 (not the usual 5432) so it doesn't clash with a Postgres you already have.
+      - "5433:5432"
+    volumes:
+      - devdash-pg:/var/lib/postgresql/data
+
+volumes:
+  devdash-pg:

@@ -1,16 +1,11 @@
-// A small wrapper around fetch for calling the DevDash server.
-//
-//   const board = await api('/leaderboard')
-//   const run = await api('/runs', { method: 'POST', body: {} })
-//   const questions = await api('/admin/questions', { adminKey })
-//
-// It adds the player token (if this device has one), sends and reads JSON, and throws an
-// ApiError for anything that isn't a 2xx response. See openapi.yaml for every endpoint.
+// fetch wrapper. Sends the player token if there is one and throws ApiError on non-2xx.
+//   api('/leaderboard')
+//   api('/runs', { method: 'POST', body: {} })
+//   api('/admin/questions', { adminKey })
 import { getIdentity } from './identity.ts'
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787'
 
-/** Thrown when the server replies with an error. `code` comes from the server, e.g. "nickname_profanity". */
 export class ApiError extends Error {
   status: number
   code: string
@@ -25,7 +20,6 @@ export class ApiError extends Error {
 type ApiOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
-  /** Only for /admin endpoints. */
   adminKey?: string
 }
 
@@ -43,7 +37,6 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   })
 
-  // 204 No Content has no body to read.
   const data = response.status === 204 ? undefined : await response.json().catch(() => undefined)
 
   if (!response.ok) {

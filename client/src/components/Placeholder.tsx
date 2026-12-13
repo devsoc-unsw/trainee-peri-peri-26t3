@@ -2,13 +2,11 @@ import { Link } from 'react-router'
 
 type PlaceholderProps = {
   title: string
-  /** What this page should do once it's built. */
   todo: string[]
-  /** The API endpoints this page will call (see openapi.yaml). */
   endpoints: string[]
 }
 
-/** Stand-in for a page that hasn't been built yet. Delete it from a page once the page is real. */
+// Stand-in for unbuilt pages.
 export default function Placeholder({ title, todo, endpoints }: PlaceholderProps) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-stone-950 p-6 text-stone-100">

@@ -8,7 +8,6 @@ import Play from './pages/Play.tsx'
 import Result from './pages/Result.tsx'
 import Title from './pages/Title.tsx'
 
-// Every page in the app. To add one: make a file in pages/ and add a <Route> here.
 export default function App() {
   return (
     <Routes>

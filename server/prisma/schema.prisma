@@ -1,6 +1,4 @@
-// DevDash database. Models follow the schemas in openapi.yaml.
-// After changing this file run `npx prisma migrate dev --name <what-changed>` (from server/).
-// Docs: https://www.prisma.io/docs/orm/prisma-schema
+// After editing, run `npx prisma migrate dev --name <change>` from server/.
 
 generator client {
   provider = "prisma-client"
@@ -24,51 +22,46 @@ enum RunOutcome {
   eaten
 }
 
-/// One device playing at the booth (arcade style: no accounts, no passwords).
-/// Created before the device's first run; reused for every rerun while its token is valid.
+/// One per device. Reused across runs while the token is valid.
 model Player {
   id        String   @id @default(uuid()) @db.Uuid
-  /// Not unique. "player-1234" style if they didn't pick one.
+  /// Not unique. Defaults to "player-1234".
   nickname  String
-  /// SHA-256 hash of the device's token. The token itself is never stored.
+  /// SHA-256 of the token.
   tokenHash String   @unique
-  /// Hidden players don't appear on public leaderboards (e.g. an offensive nickname).
+  /// Hidden from public leaderboards.
   hidden    Boolean  @default(false)
-  /// For user accounts later. Always null for now.
+  /// Reserved for accounts. Always null for now.
   accountId String?  @db.Uuid
   createdAt DateTime @default(now())
 
   runs Run[]
 }
 
-/// One 90-second attempt.
 model Run {
   id        String    @id @default(uuid()) @db.Uuid
   playerId  String    @db.Uuid
   player    Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
   eventId   String?   @db.Uuid
   event     Event?    @relation(fields: [eventId], references: [id])
-  /// Which game mode's rules apply (a file in src/modes/). "chase" for now.
+  /// File in src/modes/.
   mode      String    @default("chase")
-  /// Extra state for game modes added later. Chase leaves it empty.
+  /// For other modes. Unused by chase.
   modeState Json      @default("{}")
   status    RunStatus @default(question)
 
-  /// Metres between explorer and monster. This is the score.
+  /// Metres ahead of the monster. This is the score.
   gapM      Float
   streak    Int       @default(0)
   answered  Int       @default(0)
   correct   Int       @default(0)
-  /// Answering time used so far, in ms (fact-card pauses don't count).
+  /// Answering time only; fact-card pauses don't count.
   elapsedMs Int       @default(0)
 
-  /// The question on screen right now, and when it was shown.
   currentQuestionId String?   @db.Uuid
   questionShownAt   DateTime?
-  /// When the fact card opened (the clock is paused while it's open).
   factOpenedAt      DateTime?
 
-  /// Set when the run ends.
   outcome    RunOutcome?
   survivedMs Int?
   startedAt  DateTime    @default(now())
@@ -80,18 +73,17 @@ model Run {
 model Question {
   id           String   @id @default(uuid()) @db.Uuid
   text         String
-  /// Always 4 options.
+  /// Always 4.
   options      String[]
-  /// Which option (0-3) is right.
   correctIndex Int
-  /// Shown on the fact card after answering.
+  /// Shown on the fact card.
   fact         String
   learnMoreUrl String?
-  /// One of the QuestionCategory values in openapi.yaml, e.g. "tech-trivia".
+  /// A QuestionCategory from openapi.yaml.
   category     String
-  /// 1 (easy) to 3 (hard)
+  /// 1 to 3
   difficulty   Int
-  /// Questions with a tag only show up during the event with that tag.
+  /// Only asked during the event with this tag.
   eventTag     String?
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
@@ -99,7 +91,6 @@ model Question {
   answers Answer[]
 }
 
-/// One answered question in a run.
 model Answer {
   id          String   @id @default(uuid()) @db.Uuid
   runId       String   @db.Uuid
@@ -113,7 +104,6 @@ model Answer {
   createdAt   DateTime @default(now())
 }
 
-/// A booth event, e.g. O-Week.
 model Event {
   id               String   @id @default(uuid()) @db.Uuid
   slug             String   @unique

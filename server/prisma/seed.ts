@@ -1,8 +1,5 @@
-// Sample data for local development. Run from server/:  npx prisma db seed
-// Safe to run more than once: it updates rows instead of duplicating them.
-//
-// The two "SAMPLE" DevSoc questions are placeholders. Replace them with real DevSoc facts
-// before the booth goes live.
+// Run with `npx prisma db seed`. Safe to re-run.
+// Replace the "SAMPLE" questions with real DevSoc ones before the booth.
 import { createHash } from "node:crypto";
 
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -13,10 +10,10 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-/** Local-only test player. Send "Authorization: Bearer dev-player-token" to act as them. */
+// Test player: send "Authorization: Bearer dev-player-token".
 const DEMO_PLAYER_TOKEN = "dev-player-token";
 
-/** Same hash as hashToken() in src/auth.ts. */
+// Matches hashToken() in src/auth.ts.
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 const questions = [

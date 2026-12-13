@@ -5,6 +5,6 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // Read VITE_* variables from the .env in the repo root.
+  // .env is in the repo root.
   envDir: '..',
 })

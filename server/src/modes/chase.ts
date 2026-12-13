@@ -7,7 +7,7 @@ export const CHASE_CONFIG = {
   correctM: 20, // metres gained for a right answer
   speedBonusMaxM: 15, // for an instant answer, falling to 0 at speedBonusWindowMs
   speedBonusWindowMs: 5_000,
-  streakThreshold: 3, // right answers in a row before streakMultiplier applies
+  streakThreshold: 3, // consecutive right answers needed for streakMultiplier to apply
   streakMultiplier: 1.5,
   wrongM: 30, // metres lost for a wrong answer
   monsterSpeedMps: 1,
@@ -45,15 +45,17 @@ export function scoreAnswer(
   correct: boolean,
   responseMs: number,
 ): { state: ChaseState; score: AnswerScore } {
-  // TODO(chase.scoreAnswer): Subtract monsterGain(responseMs). Right: +correctM plus speed bonus,
-  // times streakMultiplier once the streak hits streakThreshold. Wrong: -wrongM, reset the streak.
-  // The gap can't go below 0.
+  // TODO(chase.scoreAnswer): Subtract monsterGain(responseMs) first; if gapM <= 0, the monster
+  // already caught the player (gap stays 0, streak resets). Otherwise right: +correctM plus speed
+  // bonus, times streakMultiplier once the new streak >= streakThreshold. Wrong: -wrongM, reset
+  // the streak. The gap can't go below 0.
   throw new Error(`scoreAnswer(${JSON.stringify(state)}, ${correct}, ${responseMs}) is not implemented yet`);
 }
 
 export function nextQuestionId(allIds: string[], askedIds: string[]): string {
-  // TODO(chase.nextQuestionId): Random id not yet in askedIds. Once all have been asked, start
-  // over, but don't repeat the last one.
+  // TODO(chase.nextQuestionId): Pick a random id from the least-asked ids in allIds (so once all
+  // have been asked, reshuffle and start a new cycle), without repeating askedIds.at(-1) when
+  // allIds.length > 1.
   throw new Error(`nextQuestionId(${allIds.length} ids, ${askedIds.length} asked) is not implemented yet`);
 }
 

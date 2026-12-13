@@ -10,9 +10,9 @@ info:
     Run lifecycle:
       1. `POST /runs` starts a run and returns the first question. The clock starts.
       2. `POST /runs/{runId}/answers` marks the answer, applies the distance rules and
-         returns the fact card. The clock PAUSES while the fact card is open.
+         returns the fact card. The clock pauses while the fact card is open, up to `factPauseCapMs`.
       3. `POST /runs/{runId}/continue` closes the fact card, resumes the clock and returns
-         the next question. Pauses are capped server-side (`factPauseCapMs`). Questions never
+         the next question. Time spent past `factPauseCapMs` counts as answering time. Questions never
          run out: once every active question has been asked in a run, reshuffle and start over.
       4. The run ends as `eaten` when the gap reaches 0 m after an answer or tick, or as
          `escaped` when answering time reaches `durationMs`. `POST /runs/{runId}/finish`
@@ -21,9 +21,9 @@ info:
     Distance rules (defaults, tunable in `server/src/modes/chase.ts`):
       - start gap 40 m
       - correct: +20 m, plus up to +15 m if answered within 5 s
-      - 3+ correct in a row: x1.5 on each further correct answer until a miss
+      - 3+ correct in a row: x1.5 from the 3rd consecutive right answer until a miss
       - wrong: -30 m, streak resets
-      - monster gains 1 m per second of answering time (not fact-card time)
+      - monster gains 1 m per second of answering time (excluding only the capped fact-card pause)
 
     Identity: arcade style, no accounts. Before the first run a device calls `POST /players`
     with an optional nickname (blank becomes `player-1234` style). Nicknames are not unique.
@@ -63,6 +63,18 @@ paths:
                   ok: { type: boolean, const: true }
 
   /players:
+    get:
+      tags: [players]
+      operationId: listPlayers
+      summary: List all non-hidden players
+      responses:
+        "200":
+          description: Players
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Player" }
     post:
       tags: [players]
       operationId: createPlayer
@@ -77,7 +89,7 @@ paths:
             schema: { $ref: "#/components/schemas/CreatePlayerRequest" }
       responses:
         "201":
-          description: Player created. Store the whole body in localStorage.
+          description: Player created. Store nickname and playerToken in localStorage.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PlayerCredentials" }
@@ -121,6 +133,25 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "422":
           $ref: "#/components/responses/ValidationError"
+
+  /players/{playerId}:
+    parameters:
+      - name: playerId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [players]
+      operationId: getPlayer
+      summary: Get a single player by ID
+      responses:
+        "200":
+          description: The player
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Player" }
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /runs:
     post:
@@ -182,7 +213,7 @@ paths:
       operationId: getRun
       summary: Current state of a run
       description: |
-        Used to recover after a page reload, and by volunteers to verify a prize winner's run.
+        Used to recover after a page reload and to render the player's result screen.
         Settles the run first if its time has already expired.
       security: [{ playerToken: [] }]
       responses:
@@ -211,7 +242,7 @@ paths:
             schema: { $ref: "#/components/schemas/AnswerRequest" }
       responses:
         "200":
-          description: Answer marked. The clock is now paused on the fact card.
+          description: Answer marked. Enters `fact` (paused up to `factPauseCapMs`), or `eaten` if the gap reached 0.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AnswerResult" }
@@ -229,6 +260,7 @@ paths:
                 allOf:
                   - $ref: "#/components/schemas/Error"
                   - type: object
+                    required: [run]
                     properties:
                       run: { $ref: "#/components/schemas/RunState" }
 
@@ -242,7 +274,7 @@ paths:
       security: [{ playerToken: [] }]
       responses:
         "200":
-          description: Next question, or the final result if time ran out
+          description: Next question, or the settled terminal state (`escaped` or `eaten`) if either deadline was crossed while the fact card was open
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RunState" }
@@ -251,7 +283,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: No fact card is open, or the run has ended
+          description: The run was already outside the `fact` state (no fact card open, or already ended)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -400,6 +432,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
     delete:
       tags: [admin]
       operationId: adminRetireQuestion
@@ -454,52 +488,6 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
-  /admin/players/{playerId}/hidden:
-    parameters:
-      - name: playerId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    put:
-      tags: [admin]
-      operationId: adminSetPlayerHidden
-      summary: Hide or unhide a player (e.g. an offensive nickname) from all public boards
-      security: [{ adminKey: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [hidden]
-              properties:
-                hidden: { type: boolean }
-      responses:
-        "204":
-          description: Saved
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-  /admin/players/{playerId}:
-    parameters:
-      - name: playerId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    delete:
-      tags: [admin]
-      operationId: adminDeletePlayer
-      summary: Delete a player and all their runs (privacy request)
-      security: [{ adminKey: [] }]
-      responses:
-        "204":
-          description: Deleted
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-
   /admin/events:
     get:
       tags: [admin]
@@ -532,6 +520,11 @@ paths:
               schema: { $ref: "#/components/schemas/Event" }
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: An event with this slug already exists
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "422":
           $ref: "#/components/responses/ValidationError"
 
@@ -681,23 +674,25 @@ components:
       enum: [question, fact, escaped, eaten, abandoned]
       description: |
         question = waiting for an answer (clock running);
-        fact = fact card open (clock paused);
+        fact = fact card open (clock paused up to `factPauseCapMs`, then resumes);
         escaped / eaten / abandoned = finished.
 
     Clock:
       type: object
       required: [durationMs, elapsedMs, remainingMs, serverTime]
       properties:
-        durationMs: { type: integer, const: 90000 }
-        elapsedMs: { type: integer, description: Answering time used, excluding fact-card pauses }
+        durationMs: { type: integer, examples: [90000] }
+        elapsedMs:
+          type: integer
+          description: Answering time used, excluding only the capped portion (`factPauseCapMs`) of each fact-card pause
         remainingMs: { type: integer }
         serverTime: { type: string, format: date-time }
 
     GameModeId:
       type: string
       description: |
-        Registered game mode. `chase` is the only MVP mode. New modes are added through the
-        game-mode registry (see the scaffold README) and appended to this enum.
+        Registered game mode. `chase` is the only MVP mode. New modes get their own file in
+        `server/src/modes/` and are appended to this enum.
       enum: [chase]
       default: chase
 
@@ -710,7 +705,7 @@ components:
         description: { type: string }
         durationMs: { type: integer }
 
-    RunState:
+    RunStateBase:
       type: object
       required: [runId, mode, status, gapM, streak, answered, correct, clock]
       properties:
@@ -730,16 +725,84 @@ components:
         answered: { type: integer, minimum: 0 }
         correct: { type: integer, minimum: 0 }
         clock: { $ref: "#/components/schemas/Clock" }
-        question:
-          description: Present when status is `question`
-          $ref: "#/components/schemas/Question"
-        result:
-          description: Present when the run has finished
-          $ref: "#/components/schemas/RunResult"
+
+    QuestionRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status, question]
+          properties:
+            status: { type: string, const: question }
+            question: { $ref: "#/components/schemas/Question" }
+
+    FactRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status, lastAnswer, pauseEndsAt]
+          properties:
+            status: { type: string, const: fact }
+            lastAnswer: { $ref: "#/components/schemas/FactCard" }
+            pauseEndsAt:
+              type: string
+              format: date-time
+              description: Server timestamp when the fact-card pause cap expires and the clock resumes
+
+    EscapedRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status, result]
+          properties:
+            status: { type: string, const: escaped }
+            result:
+              allOf:
+                - $ref: "#/components/schemas/RunResult"
+                - type: object
+                  properties:
+                    outcome: { type: string, const: escaped }
+
+    EatenRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status, result]
+          properties:
+            status: { type: string, const: eaten }
+            result:
+              allOf:
+                - $ref: "#/components/schemas/RunResult"
+                - type: object
+                  properties:
+                    outcome: { type: string, const: eaten }
+
+    AbandonedRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status]
+          properties:
+            status: { type: string, const: abandoned }
+
+    RunState:
+      oneOf:
+        - $ref: "#/components/schemas/QuestionRunState"
+        - $ref: "#/components/schemas/FactRunState"
+        - $ref: "#/components/schemas/EscapedRunState"
+        - $ref: "#/components/schemas/EatenRunState"
+        - $ref: "#/components/schemas/AbandonedRunState"
+      discriminator:
+        propertyName: status
+        mapping:
+          question: "#/components/schemas/QuestionRunState"
+          fact: "#/components/schemas/FactRunState"
+          escaped: "#/components/schemas/EscapedRunState"
+          eaten: "#/components/schemas/EatenRunState"
+          abandoned: "#/components/schemas/AbandonedRunState"
 
     RunStarted:
       allOf:
-        - $ref: "#/components/schemas/RunState"
+        - $ref: "#/components/schemas/QuestionRunState"
         - type: object
           required: [config]
           properties:
@@ -757,14 +820,18 @@ components:
 
     AnswerRequest:
       type: object
-      required: [questionId, choiceIndex]
+      required: [questionId, index, choiceIndex]
       properties:
         questionId: { type: string, format: uuid }
+        index:
+          type: integer
+          minimum: 1
+          description: Must match the current question's 1-based index in this run
         choiceIndex: { type: integer, minimum: 0, maximum: 3 }
 
-    AnswerResult:
+    FactCard:
       type: object
-      required: [correct, correctIndex, fact, gapDeltaM, responseMs, run]
+      required: [correct, correctIndex, fact, gapDeltaM, responseMs]
       properties:
         correct: { type: boolean }
         correctIndex: { type: integer, minimum: 0, maximum: 3 }
@@ -773,18 +840,32 @@ components:
         gapDeltaM:
           type: number
           description: Net change from this answer, including the monster's gain while the question was open
-        breakdown:
-          type: object
-          properties:
-            baseM: { type: number }
-            speedBonusM: { type: number }
-            streakMultiplier: { type: number }
-            monsterGainM: { type: number }
-            lungeM: { type: number }
         responseMs: { type: integer, description: Server-measured time from question shown to answer }
-        run:
-          description: Status is `fact`, or `eaten` if this answer closed the gap
-          $ref: "#/components/schemas/RunState"
+
+    AnswerResult:
+      allOf:
+        - $ref: "#/components/schemas/FactCard"
+        - type: object
+          required: [run]
+          properties:
+            breakdown:
+              type: object
+              properties:
+                baseM: { type: number }
+                speedBonusM: { type: number }
+                streakMultiplier: { type: number }
+                monsterGainM: { type: number }
+                lungeM: { type: number }
+            run:
+              description: Status is `fact`, or `eaten` if this answer closed the gap
+              oneOf:
+                - $ref: "#/components/schemas/FactRunState"
+                - $ref: "#/components/schemas/EatenRunState"
+              discriminator:
+                propertyName: status
+                mapping:
+                  fact: "#/components/schemas/FactRunState"
+                  eaten: "#/components/schemas/EatenRunState"
 
     RunResult:
       type: object
@@ -894,12 +975,12 @@ components:
       allOf:
         - $ref: "#/components/schemas/QuestionInput"
         - type: object
-          required: [questionId, createdAt, timesAsked, accuracy]
+          required: [questionId, createdAt, timesAsked]
           properties:
             questionId: { type: string, format: uuid }
             createdAt: { type: string, format: date-time }
             timesAsked: { type: integer }
-            accuracy: { type: number, minimum: 0, maximum: 1 }
+            accuracy: { type: number, minimum: 0, maximum: 1, description: Omitted when timesAsked is 0 }
             avgResponseMs: { type: integer }
 
     Stats:

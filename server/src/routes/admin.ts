@@ -38,16 +38,6 @@ adminRouter.delete("/admin/questions/:questionId", requireAdmin, (_req, res) => 
   res.status(501).json({ code: "not_implemented", message: "adminRetireQuestion is not implemented yet" });
 });
 
-adminRouter.put("/admin/players/:playerId/hidden", requireAdmin, (_req, res) => {
-  // TODO(adminSetPlayerHidden): Set hidden = req.body.hidden. 204, or 404.
-  res.status(501).json({ code: "not_implemented", message: "adminSetPlayerHidden is not implemented yet" });
-});
-
-adminRouter.delete("/admin/players/:playerId", requireAdmin, (_req, res) => {
-  // TODO(adminDeletePlayer): Delete the player; runs and answers cascade. 204, or 404.
-  res.status(501).json({ code: "not_implemented", message: "adminDeletePlayer is not implemented yet" });
-});
-
 adminRouter.get("/admin/events", requireAdmin, (_req, res) => {
   // TODO(adminListEvents): Return all events.
   res.status(501).json({ code: "not_implemented", message: "adminListEvents is not implemented yet" });

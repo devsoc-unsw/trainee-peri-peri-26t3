@@ -1,7 +1,7 @@
 import Placeholder from '../components/Placeholder.tsx'
 
 // TODO(Result page): Read runId from the URL (?runId=...), load the run and show ESCAPED with the
-// distance or EATEN with how long they lasted, their rank today, and Play again / Leaderboard buttons.
+// distance or EATEN with how long they lasted, their global rank, and Play again / Leaderboard buttons.
 export default function Result() {
   return (
     <Placeholder
@@ -9,10 +9,10 @@ export default function Result() {
       todo={[
         'Load the run from ?runId=',
         'ESCAPED + distance, or EATEN + time survived',
-        'Rank today and a personal-best badge',
-        'Play again and Leaderboard buttons',
+        'Global rank and a personal-best badge',
+        'Play again (straight back to /play, same nickname) and Leaderboard buttons',
       ]}
-      endpoints={['GET /runs/{runId}', 'GET /leaderboards/today']}
+      endpoints={['GET /runs/{runId}', 'GET /leaderboard']}
     />
   )
 }

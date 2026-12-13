@@ -1,19 +1,21 @@
 import Placeholder from '../components/Placeholder.tsx'
 
-// TODO(Join page): Username input with a live "is it free?" check while typing. On submit, create
-// the player, save { username, token } with saveIdentity(), then go to /play.
+// TODO(Join page): Arcade-style "enter your name" screen before the first run. The nickname is
+// optional: leaving it blank gets a "player-1234" one from the server. Create the player, save
+// { nickname, token } with saveIdentity(), then go to /play. Also reached from "Change nickname".
 export default function Join() {
   return (
     <Placeholder
-      title="Pick a username (/join)"
+      title="Enter your nickname (/join)"
       todo={[
-        'Input: 3-16 letters, numbers or _',
-        'While typing (wait ~300 ms after the last key), check the name and show taken / profanity / invalid',
-        'Submit: POST /players, then saveIdentity({ username, token: playerToken })',
-        'Handle 409 (someone took the name first)',
+        'Optional input: up to 16 letters, numbers, _ or -',
+        'START button (works with an empty name) and a SKIP button',
+        'No saved identity: POST /players { nickname }, then saveIdentity({ nickname, token: playerToken })',
+        'Already have an identity (came here to rename): PATCH /players/me { nickname }, then saveIdentity',
+        'Show the error if the server rejects the name (code "nickname_profanity")',
         'Then go to /play',
       ]}
-      endpoints={['GET /usernames/{username}/availability', 'POST /players']}
+      endpoints={['POST /players', 'PATCH /players/me']}
     />
   )
 }

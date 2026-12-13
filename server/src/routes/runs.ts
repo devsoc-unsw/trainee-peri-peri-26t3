@@ -10,7 +10,8 @@ export const runsRouter = Router();
 // POST /runs
 runsRouter.post("/runs", requirePlayer, (_req, res) => {
   // TODO(startRun): Abandon the player's active run if they have one, create a new run (gap starts at
-  // CHASE_CONFIG.startGapM), pick the first question, return 201 with the run state and the game config.
+  // CHASE_CONFIG.startGapM), pick the first question with nextQuestionId(), return 201 with the run
+  // state and the game config. The run belongs to req.playerId, so it keeps the device's nickname.
   res.status(501).json({ code: "not_implemented", message: "startRun is not implemented yet" });
 });
 
@@ -40,7 +41,7 @@ runsRouter.post("/runs/:runId/answers", requirePlayer, (_req, res) => {
 // POST /runs/:runId/continue
 runsRouter.post("/runs/:runId/continue", requirePlayer, (_req, res) => {
   // TODO(continueRun): Close the fact card (409 if none is open), resume the clock and return the next
-  // question, or the final result if time is up.
+  // question (nextQuestionId(): questions never run out), or the final result if time is up.
   res.status(501).json({ code: "not_implemented", message: "continueRun is not implemented yet" });
 });
 

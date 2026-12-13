@@ -7,8 +7,7 @@ CREATE TYPE "RunOutcome" AS ENUM ('escaped', 'eaten');
 -- CreateTable
 CREATE TABLE "Player" (
     "id" UUID NOT NULL,
-    "username" TEXT NOT NULL,
-    "usernameLower" TEXT NOT NULL,
+    "nickname" TEXT NOT NULL,
     "tokenHash" TEXT NOT NULL,
     "hidden" BOOLEAN NOT NULL DEFAULT false,
     "accountId" UUID,
@@ -83,12 +82,6 @@ CREATE TABLE "Event" (
 
     CONSTRAINT "Event_pkey" PRIMARY KEY ("id")
 );
-
--- CreateIndex
-CREATE UNIQUE INDEX "Player_username_key" ON "Player"("username");
-
--- CreateIndex
-CREATE UNIQUE INDEX "Player_usernameLower_key" ON "Player"("usernameLower");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Player_tokenHash_key" ON "Player"("tokenHash");

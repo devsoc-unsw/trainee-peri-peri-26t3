@@ -1,8 +1,9 @@
-// Remembers who this device is playing as, in localStorage, so it survives a page reload.
+// Remembers who this device is playing as, in localStorage, so it survives a page reload and every
+// rerun keeps the same nickname. Arcade style: if it's lost, the device just starts as a new player.
 // Use these functions instead of touching localStorage directly.
 
 export type Identity = {
-  username: string
+  nickname: string
   token: string // the playerToken from POST /players
 }
 
@@ -19,7 +20,7 @@ export function getIdentity(): Identity | null {
   }
 }
 
-/** Call after POST /players succeeds. */
+/** Call after POST /players (or PATCH /players/me) succeeds. */
 export function saveIdentity(identity: Identity): void {
   localStorage.setItem(KEY, JSON.stringify(identity))
 }

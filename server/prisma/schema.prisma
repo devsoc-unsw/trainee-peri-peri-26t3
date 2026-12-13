@@ -24,19 +24,19 @@ enum RunOutcome {
   eaten
 }
 
-/// Someone who picked a username at the booth.
+/// One device playing at the booth (arcade style: no accounts, no passwords).
+/// Created before the device's first run; reused for every rerun while its token is valid.
 model Player {
-  id            String   @id @default(uuid()) @db.Uuid
-  username      String   @unique
-  /// Lower-case copy of username, so "Jacc" and "jacc" can't both exist.
-  usernameLower String   @unique
-  /// SHA-256 hash of the player's token. The token itself is never stored.
-  tokenHash     String   @unique
-  /// Hidden players don't appear on public leaderboards.
-  hidden        Boolean  @default(false)
+  id        String   @id @default(uuid()) @db.Uuid
+  /// Not unique. "player-1234" style if they didn't pick one.
+  nickname  String
+  /// SHA-256 hash of the device's token. The token itself is never stored.
+  tokenHash String   @unique
+  /// Hidden players don't appear on public leaderboards (e.g. an offensive nickname).
+  hidden    Boolean  @default(false)
   /// For user accounts later. Always null for now.
-  accountId     String?  @db.Uuid
-  createdAt     DateTime @default(now())
+  accountId String?  @db.Uuid
+  createdAt DateTime @default(now())
 
   runs Run[]
 }

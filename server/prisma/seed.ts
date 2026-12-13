@@ -111,13 +111,9 @@ async function main() {
   });
 
   await prisma.player.upsert({
-    where: { usernameLower: "demo_player" },
-    create: {
-      username: "demo_player",
-      usernameLower: "demo_player",
-      tokenHash: hashToken(DEMO_PLAYER_TOKEN),
-    },
-    update: { tokenHash: hashToken(DEMO_PLAYER_TOKEN) },
+    where: { tokenHash: hashToken(DEMO_PLAYER_TOKEN) },
+    create: { nickname: "demo_player", tokenHash: hashToken(DEMO_PLAYER_TOKEN) },
+    update: {},
   });
 
   console.log(`Seeded ${questions.length} questions, 1 event and the demo_player test account.`);

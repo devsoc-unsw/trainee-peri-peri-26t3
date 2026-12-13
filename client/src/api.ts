@@ -1,6 +1,6 @@
 // A small wrapper around fetch for calling the DevDash server.
 //
-//   const board = await api('/leaderboards/today')
+//   const board = await api('/leaderboard')
 //   const run = await api('/runs', { method: 'POST', body: {} })
 //   const questions = await api('/admin/questions', { adminKey })
 //
@@ -10,7 +10,7 @@ import { getIdentity } from './identity.ts'
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787'
 
-/** Thrown when the server replies with an error. `code` comes from the server, e.g. "username_taken". */
+/** Thrown when the server replies with an error. `code` comes from the server, e.g. "nickname_profanity". */
 export class ApiError extends Error {
   status: number
   code: string

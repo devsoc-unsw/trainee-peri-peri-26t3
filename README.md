@@ -2,7 +2,12 @@
 
 A 90-second quiz chase game for the DevSoc booth. A monster chases you through a cave: answer
 questions right (and fast) to pull ahead, get one wrong and it lunges. Survive 90 seconds to
-escape.
+escape. The questions never run out, and you can play as many times as you like.
+
+It works like an arcade machine: no accounts or passwords. Before your first run you type a
+nickname (or skip it and get something like `player-4821`). Your device remembers you, so every
+rerun keeps the same nickname, and your best run goes on one global leaderboard. Nicknames don't
+have to be unique.
 
 This repo is a **starting point**. Every page and every API route exists, but they don't do
 anything yet: each one has a `TODO` comment saying what it should do. Your job is to build them.
@@ -184,10 +189,15 @@ devdash/
         ├── main.tsx       starts React
         ├── App.tsx        which URL shows which page
         ├── api.ts         api(): calls the server, adds the player token
-        ├── identity.ts    saves username + token in localStorage
+        ├── identity.ts    saves nickname + token in localStorage
         ├── components/    shared pieces (Placeholder for unbuilt pages)
         └── pages/         one file per page: Title, Join, Play, Result, Leaderboard, Booth, Admin
 ```
+
+**How players work:** `POST /players` creates a player for this device (with an optional
+nickname) and returns a `playerToken`. The client saves it with `identity.ts`, and `api.ts` sends
+it on every request as `Authorization: Bearer <token>`. On the server, `requirePlayer` turns the
+token back into `req.playerId`. Clear the browser's storage and you're simply a new player.
 
 **How it fits together:** a page calls `api('/runs', { method: 'POST' })`. The server route in
 `routes/runs.ts` runs `requirePlayer` (from `auth.ts`) to work out who's playing, does the work
@@ -226,7 +236,7 @@ with `prisma` (from `db.ts`) and the rules in `modes/chase.ts`, and sends back J
        res.status(404).json({ code: "not_found", message: "Player not found" });
        return;
      }
-     res.json({ playerId: player.id, username: player.username, createdAt: player.createdAt });
+     res.json({ playerId: player.id, nickname: player.nickname, createdAt: player.createdAt });
    });
    ```
 

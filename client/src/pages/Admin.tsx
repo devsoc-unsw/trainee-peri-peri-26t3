@@ -10,7 +10,7 @@ export default function Admin() {
         'Admin key input (ADMIN_KEY in .env); keep it in state, not localStorage',
         'Questions: list with stats, add, edit, retire, import CSV',
         'Events: list and create',
-        'Players: hide/unhide a username, delete a player',
+        'Players: hide/unhide a player (e.g. a rude nickname), delete a player',
         'Stats: numbers for the post-event report',
       ]}
       endpoints={[

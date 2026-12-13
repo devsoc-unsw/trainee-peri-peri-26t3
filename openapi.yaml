@@ -12,7 +12,8 @@ info:
       2. `POST /runs/{runId}/answers` marks the answer, applies the distance rules and
          returns the fact card. The clock PAUSES while the fact card is open.
       3. `POST /runs/{runId}/continue` closes the fact card, resumes the clock and returns
-         the next question. Pauses are capped server-side (`factPauseCapMs`).
+         the next question. Pauses are capped server-side (`factPauseCapMs`). Questions never
+         run out: once every active question has been asked in a run, reshuffle and start over.
       4. The run ends as `eaten` when the gap reaches 0 m after an answer or tick, or as
          `escaped` when answering time reaches `durationMs`. `POST /runs/{runId}/finish`
          lets the client ask the server to settle a run whose timer ran out.
@@ -24,8 +25,13 @@ info:
       - wrong: -30 m, streak resets
       - monster gains 1 m per second of answering time (not fact-card time)
 
-    Identity: no accounts. `POST /players` returns a `playerToken` that the client keeps in
-    localStorage and sends as a bearer token. Only a hash of the token is stored.
+    Identity: arcade style, no accounts. Before the first run a device calls `POST /players`
+    with an optional nickname (blank becomes `player-1234` style). Nicknames are not unique.
+    The response's `playerToken` is kept in localStorage and sent as a bearer token; while it
+    is valid, every rerun on that device reuses the same player and nickname. Lose the token
+    and you simply start again as a new player. Only a hash of the token is stored.
+
+    Leaderboard: one global board of each player's best run.
 servers:
   - url: http://localhost:8787
     description: Local dev
@@ -60,9 +66,12 @@ paths:
     post:
       tags: [players]
       operationId: createPlayer
-      summary: Claim a username and get a device token
+      summary: Start a player session on this device, with an optional nickname
+      description: |
+        No nickname (or an empty one) gets a generated `player-1234` style nickname.
+        Nicknames are not unique. Rejects profanity with 422 `nickname_profanity`.
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CreatePlayerRequest" }
@@ -72,11 +81,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PlayerCredentials" }
-        "409":
-          description: Username already taken (case-insensitive)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
         "422":
           $ref: "#/components/responses/ValidationError"
         "429":
@@ -96,31 +100,27 @@ paths:
               schema: { $ref: "#/components/schemas/Player" }
         "401":
           $ref: "#/components/responses/Unauthorized"
-
-  /usernames/{username}/availability:
-    get:
+    patch:
       tags: [players]
-      operationId: checkUsername
-      summary: Live check while the player types
-      parameters:
-        - name: username
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Username" }
+      operationId: updateMe
+      summary: Change this device's nickname
+      description: Empty nickname gets a new generated one. Past runs show the new nickname.
+      security: [{ playerToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePlayerRequest" }
       responses:
         "200":
-          description: Availability result
+          description: The updated player
           content:
             application/json:
-              schema:
-                type: object
-                required: [available]
-                properties:
-                  available: { type: boolean }
-                  reason:
-                    type: string
-                    enum: [taken, profanity, invalid]
-                    description: Present when `available` is false
+              schema: { $ref: "#/components/schemas/Player" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /runs:
     post:
@@ -278,31 +278,20 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /leaderboards/{scope}:
+  /leaderboard:
     get:
       tags: [leaderboards]
       operationId: getLeaderboard
-      summary: Ranked best runs, plus the caller's own rank if a token is sent
+      summary: The global leaderboard, plus the caller's own rank if a token is sent
       description: |
-        Escaped runs rank above eaten runs. Escaped runs are ordered by distance desc;
-        eaten runs by survival time desc. Ties go to the earlier run. One entry per
-        player (their best run in the scope). Hidden players are excluded.
-        `today` uses the Australia/Sydney calendar day.
+        One global board across all time. Escaped runs rank above eaten runs. Escaped runs
+        are ordered by distance desc; eaten runs by survival time desc. Ties go to the
+        earlier run. One entry per player (their best run). Hidden players are excluded.
       security: [{}, { playerToken: [] }]
       parameters:
-        - name: scope
-          in: path
-          required: true
-          schema:
-            type: string
-            enum: [today, event, all-time]
         - name: mode
           in: query
           schema: { $ref: "#/components/schemas/GameModeId" }
-        - name: eventSlug
-          in: query
-          description: Required when scope is `event`; defaults to the active event
-          schema: { type: string }
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 3 }
@@ -474,7 +463,7 @@ paths:
     put:
       tags: [admin]
       operationId: adminSetPlayerHidden
-      summary: Hide or unhide a username from all public boards
+      summary: Hide or unhide a player (e.g. an offensive nickname) from all public boards
       security: [{ adminKey: [] }]
       requestBody:
         required: true
@@ -627,28 +616,31 @@ components:
       properties:
         code:
           type: string
-          examples: [username_taken, username_profanity, run_not_active, wrong_question, fact_card_open]
+          examples: [nickname_profanity, run_not_active, wrong_question, fact_card_open]
         message: { type: string }
 
-    Username:
+    Nickname:
       type: string
-      minLength: 3
+      description: Not unique. Shown on leaderboards.
+      minLength: 1
       maxLength: 16
-      pattern: "^[A-Za-z0-9_]+$"
-      examples: [Jaccalope]
+      pattern: "^[A-Za-z0-9_-]+$"
+      examples: [Jaccalope, player-4821]
 
     CreatePlayerRequest:
       type: object
-      required: [username]
       properties:
-        username: { $ref: "#/components/schemas/Username" }
+        nickname:
+          type: string
+          maxLength: 16
+          description: Optional. Missing or empty gets a generated `player-1234` style nickname.
 
     Player:
       type: object
-      required: [playerId, username, createdAt]
+      required: [playerId, nickname, createdAt]
       properties:
         playerId: { type: string, format: uuid }
-        username: { $ref: "#/components/schemas/Username" }
+        nickname: { $ref: "#/components/schemas/Nickname" }
         createdAt: { type: string, format: date-time }
 
     PlayerCredentials:
@@ -796,30 +788,30 @@ components:
 
     RunResult:
       type: object
-      required: [outcome, distanceM, survivedMs, rankToday]
+      required: [outcome, distanceM, survivedMs, rank]
       properties:
         outcome: { type: string, enum: [escaped, eaten] }
         distanceM: { type: number, description: Final gap; 0 when eaten }
         survivedMs: { type: integer }
-        rankToday: { type: integer, minimum: 1 }
-        personalBestToday: { type: boolean }
+        rank: { type: integer, minimum: 1, description: Place on the global leaderboard }
+        personalBest: { type: boolean }
 
     RunSummary:
       type: object
-      required: [runId, username, outcome, distanceM, finishedAt]
+      required: [runId, nickname, outcome, distanceM, finishedAt]
       properties:
         runId: { type: string, format: uuid }
-        username: { $ref: "#/components/schemas/Username" }
+        nickname: { $ref: "#/components/schemas/Nickname" }
         outcome: { type: string, enum: [escaped, eaten] }
         distanceM: { type: number }
         finishedAt: { type: string, format: date-time }
 
     LeaderboardEntry:
       type: object
-      required: [rank, username, outcome, distanceM, survivedMs]
+      required: [rank, nickname, outcome, distanceM, survivedMs]
       properties:
         rank: { type: integer, minimum: 1 }
-        username: { $ref: "#/components/schemas/Username" }
+        nickname: { $ref: "#/components/schemas/Nickname" }
         outcome:
           type: string
           enum: [escaped, eaten]
@@ -830,16 +822,13 @@ components:
 
     Leaderboard:
       type: object
-      required: [scope, entries, generatedAt]
+      required: [entries, generatedAt]
       properties:
-        scope: { type: string, enum: [today, event, all-time] }
-        eventSlug: { type: string }
-        day: { type: string, format: date, description: Present for `today` (Australia/Sydney) }
         entries:
           type: array
           items: { $ref: "#/components/schemas/LeaderboardEntry" }
         me:
-          description: The caller's best entry, present when a valid token was sent and they have a run in scope
+          description: The caller's best entry, present when a valid token was sent and they have a finished run
           $ref: "#/components/schemas/LeaderboardEntry"
         generatedAt: { type: string, format: date-time }
 

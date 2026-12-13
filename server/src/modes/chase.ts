@@ -58,6 +58,16 @@ export function scoreAnswer(
   throw new Error(`scoreAnswer(${JSON.stringify(state)}, ${correct}, ${responseMs}) is not implemented yet`);
 }
 
+/**
+ * Pick the next question for a run. Questions never run out: once every id in `allIds` has been
+ * asked this run, start over (but don't repeat the question that was just asked).
+ */
+export function nextQuestionId(allIds: string[], askedIds: string[]): string {
+  // TODO(chase.nextQuestionId): Pick a random id from allIds that isn't in askedIds. If none are left,
+  // pick from all of them again, skipping the last one in askedIds.
+  throw new Error(`nextQuestionId(${allIds.length} ids, ${askedIds.length} asked) is not implemented yet`);
+}
+
 /** The monster caught you. */
 export function isEaten(state: ChaseState): boolean {
   // TODO(chase.isEaten): true when the gap is 0 or less

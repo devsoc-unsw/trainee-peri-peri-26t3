@@ -1,0 +1,1019 @@
+openapi: 3.1.0
+info:
+  title: DevDash API
+  version: 0.1.0
+  summary: Backend for DevDash, the DevSoc booth chase quiz.
+  description: |
+    The server owns the questions, the answers and the clock. The client only ever
+    sends "I picked option N"; it never receives the correct answer before it answers.
+
+    Run lifecycle:
+      1. `POST /runs` starts a run and returns the first question. The clock starts.
+      2. `POST /runs/{runId}/answers` marks the answer, applies the distance rules and
+         returns the fact card. The clock pauses while the fact card is open, up to `factPauseCapMs`.
+      3. `POST /runs/{runId}/continue` closes the fact card, resumes the clock and returns
+         the next question. Time spent past `factPauseCapMs` counts as answering time. Questions never
+         run out: once every active question has been asked in a run, reshuffle and start over.
+      4. The run ends as `eaten` when the gap reaches 0 m after an answer or tick, or as
+         `escaped` when answering time reaches `durationMs`. `POST /runs/{runId}/finish`
+         lets the client ask the server to settle a run whose timer ran out.
+
+    Distance rules (defaults, tunable in `server/src/modes/chase.ts`):
+      - start gap 40 m
+      - correct: +20 m, plus up to +15 m if answered within 5 s
+      - 3+ correct in a row: x1.5 from the 3rd consecutive right answer until a miss
+      - wrong: -30 m, streak resets
+      - monster gains 1 m per second of answering time (excluding only the capped fact-card pause)
+
+    Identity: arcade style, no accounts. Before the first run a device calls `POST /players`
+    with an optional nickname (blank becomes `player-1234` style). Nicknames are not unique.
+    The response's `playerToken` is kept in localStorage and sent as a bearer token; while it
+    is valid, every rerun on that device reuses the same player and nickname. Lose the token
+    and you simply start again as a new player. Only a hash of the token is stored.
+
+    Leaderboard: one global board of each player's best run.
+servers:
+  - url: http://localhost:8787
+    description: Local dev
+  - url: https://api.devdash.example
+    description: Production (placeholder)
+tags:
+  - name: players
+  - name: runs
+  - name: leaderboards
+  - name: events
+  - name: admin
+
+security: []
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness check
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, const: true }
+
+  /players:
+    get:
+      tags: [players]
+      operationId: listPlayers
+      summary: List all non-hidden players
+      responses:
+        "200":
+          description: Players
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Player" }
+    post:
+      tags: [players]
+      operationId: createPlayer
+      summary: Start a player session on this device, with an optional nickname
+      description: |
+        No nickname (or an empty one) gets a generated `player-1234` style nickname.
+        Nicknames are not unique. Rejects profanity with 422 `nickname_profanity`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePlayerRequest" }
+      responses:
+        "201":
+          description: Player created. Store nickname and playerToken in localStorage.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayerCredentials" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /players/me:
+    get:
+      tags: [players]
+      operationId: getMe
+      summary: Check the stored token is still valid and get the player
+      security: [{ playerToken: [] }]
+      responses:
+        "200":
+          description: The current player
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Player" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [players]
+      operationId: updateMe
+      summary: Change this device's nickname
+      description: Empty nickname gets a new generated one. Past runs show the new nickname.
+      security: [{ playerToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePlayerRequest" }
+      responses:
+        "200":
+          description: The updated player
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Player" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /players/{playerId}:
+    parameters:
+      - name: playerId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [players]
+      operationId: getPlayer
+      summary: Get a single player by ID
+      responses:
+        "200":
+          description: The player
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Player" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /runs:
+    post:
+      tags: [runs]
+      operationId: startRun
+      summary: Start a 90-second run and get the first question
+      description: A player may have only one active run. Starting a new one abandons the old one.
+      security: [{ playerToken: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  $ref: "#/components/schemas/GameModeId"
+                eventSlug:
+                  type: string
+                  description: Defaults to the currently active event, if any
+                  examples: [o-week-t1-2027]
+      responses:
+        "201":
+          description: Run started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunStarted" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /runs/recent:
+    get:
+      tags: [runs]
+      operationId: listRecentRuns
+      summary: Recent finished runs for the booth screen ticker
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+        - name: eventSlug
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RunSummary" }
+
+  /runs/{runId}:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    get:
+      tags: [runs]
+      operationId: getRun
+      summary: Current state of a run
+      description: |
+        Used to recover after a page reload and to render the player's result screen.
+        Settles the run first if its time has already expired.
+      security: [{ playerToken: [] }]
+      responses:
+        "200":
+          description: Run state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunState" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /runs/{runId}/answers:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    post:
+      tags: [runs]
+      operationId: submitAnswer
+      summary: Answer the current question; returns the result and the fact card
+      security: [{ playerToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnswerRequest" }
+      responses:
+        "200":
+          description: Answer marked. Enters `fact` (paused up to `factPauseCapMs`), or `eaten` if the gap reached 0.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnswerResult" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            Wrong state: the question is not the current one, a fact card is open,
+            or the run has already ended. Body includes the current run state.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Error"
+                  - type: object
+                    required: [run]
+                    properties:
+                      run: { $ref: "#/components/schemas/RunState" }
+
+  /runs/{runId}/continue:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    post:
+      tags: [runs]
+      operationId: continueRun
+      summary: Close the fact card, resume the clock, get the next question
+      security: [{ playerToken: [] }]
+      responses:
+        "200":
+          description: Next question, or the settled terminal state (`escaped` or `eaten`) if either deadline was crossed while the fact card was open
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunState" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The run was already outside the `fact` state (no fact card open, or already ended)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /runs/{runId}/finish:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    post:
+      tags: [runs]
+      operationId: finishRun
+      summary: Settle a run when the client timer hits zero
+      description: |
+        Idempotent. If server time says answering time is not yet used up (beyond a
+        small network allowance), the run continues and the current state is returned.
+      security: [{ playerToken: [] }]
+      responses:
+        "200":
+          description: Run state (normally `escaped` or `eaten`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunState" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /leaderboard:
+    get:
+      tags: [leaderboards]
+      operationId: getLeaderboard
+      summary: The global leaderboard, plus the caller's own rank if a token is sent
+      description: |
+        One global board across all time. Escaped runs rank above eaten runs. Escaped runs
+        are ordered by distance desc; eaten runs by survival time desc. Ties go to the
+        earlier run. One entry per player (their best run). Hidden players are excluded.
+      security: [{}, { playerToken: [] }]
+      parameters:
+        - name: mode
+          in: query
+          schema: { $ref: "#/components/schemas/GameModeId" }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 3 }
+      responses:
+        "200":
+          description: Leaderboard
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Leaderboard" }
+
+  /modes:
+    get:
+      tags: [events]
+      operationId: listModes
+      summary: Game modes this server has registered and enabled
+      responses:
+        "200":
+          description: Enabled modes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/GameModeInfo" }
+
+  /events/current:
+    get:
+      tags: [events]
+      operationId: getCurrentEvent
+      summary: The event the booth is running now, if any
+      responses:
+        "200":
+          description: Active event
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "204":
+          description: No event is active
+
+  /admin/questions:
+    get:
+      tags: [admin]
+      operationId: adminListQuestions
+      security: [{ adminKey: [] }]
+      parameters:
+        - name: category
+          in: query
+          schema: { $ref: "#/components/schemas/QuestionCategory" }
+        - name: active
+          in: query
+          schema: { type: boolean }
+        - name: eventTag
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Questions with answer keys and accuracy stats
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AdminQuestion" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [admin]
+      operationId: adminCreateQuestion
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminQuestion" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /admin/questions/{questionId}:
+    parameters:
+      - name: questionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [admin]
+      operationId: adminUpdateQuestion
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionPatch" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminQuestion" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [admin]
+      operationId: adminRetireQuestion
+      summary: Retire a question (soft delete; past answers keep their reference)
+      security: [{ adminKey: [] }]
+      responses:
+        "204":
+          description: Retired
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/questions/import:
+    post:
+      tags: [admin]
+      operationId: adminImportQuestions
+      summary: Bulk import from the question spreadsheet (CSV)
+      description: |
+        Columns: text, option_a, option_b, option_c, option_d, correct (A-D), fact,
+        category, difficulty, event_tag, learn_more_url. Rows with an `id` column update
+        existing questions; rows without one are created.
+      security: [{ adminKey: [] }]
+      parameters:
+        - name: dryRun
+          in: query
+          schema: { type: boolean, default: false }
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string }
+      responses:
+        "200":
+          description: Import report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created, updated, errors]
+                properties:
+                  created: { type: integer }
+                  updated: { type: integer }
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      required: [row, message]
+                      properties:
+                        row: { type: integer }
+                        message: { type: string }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /admin/events:
+    get:
+      tags: [admin]
+      operationId: adminListEvents
+      security: [{ adminKey: [] }]
+      responses:
+        "200":
+          description: All events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Event" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [admin]
+      operationId: adminCreateEvent
+      security: [{ adminKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: An event with this slug already exists
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /admin/stats:
+    get:
+      tags: [admin]
+      operationId: adminGetStats
+      summary: Aggregate stats for a post-event report
+      security: [{ adminKey: [] }]
+      parameters:
+        - name: eventSlug
+          in: query
+          schema: { type: string }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: format
+          in: query
+          schema: { type: string, enum: [json, csv], default: json }
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Stats" }
+            text/csv:
+              schema: { type: string }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+components:
+  securitySchemes:
+    playerToken:
+      type: http
+      scheme: bearer
+      description: The `playerToken` from `POST /players`, kept in localStorage.
+    adminKey:
+      type: apiKey
+      in: header
+      name: X-Admin-Key
+      description: Shared secret for exec and maintainers. Replace with real auth when accounts land.
+
+  parameters:
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Not found (or not owned by this player)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ValidationError:
+      description: Request failed validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests from this device or IP
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          examples: [nickname_profanity, run_not_active, wrong_question, fact_card_open]
+        message: { type: string }
+
+    Nickname:
+      type: string
+      description: Not unique. Shown on leaderboards.
+      minLength: 1
+      maxLength: 16
+      pattern: "^[A-Za-z0-9_-]+$"
+      examples: [Jaccalope, player-4821]
+
+    CreatePlayerRequest:
+      type: object
+      properties:
+        nickname:
+          type: string
+          maxLength: 16
+          description: Optional. Missing or empty gets a generated `player-1234` style nickname.
+
+    Player:
+      type: object
+      required: [playerId, nickname, createdAt]
+      properties:
+        playerId: { type: string, format: uuid }
+        nickname: { $ref: "#/components/schemas/Nickname" }
+        createdAt: { type: string, format: date-time }
+
+    PlayerCredentials:
+      allOf:
+        - $ref: "#/components/schemas/Player"
+        - type: object
+          required: [playerToken]
+          properties:
+            playerToken:
+              type: string
+              description: Random 32-byte token, base64url. Shown once; the server keeps only a hash.
+
+    QuestionCategory:
+      type: string
+      enum: [devsoc-about, devsoc-projects, devsoc-get-involved, devsoc-history, tech-trivia, unsw-campus]
+
+    Question:
+      type: object
+      description: A question as the player sees it. Never includes the answer.
+      required: [questionId, index, text, options, category]
+      properties:
+        questionId: { type: string, format: uuid }
+        index:
+          type: integer
+          minimum: 1
+          description: 1 for the first question of the run
+        text: { type: string, maxLength: 140 }
+        options:
+          type: array
+          minItems: 4
+          maxItems: 4
+          description: Already shuffled for this run
+          items: { type: string, maxLength: 60 }
+        category: { $ref: "#/components/schemas/QuestionCategory" }
+
+    RunStatus:
+      type: string
+      enum: [question, fact, escaped, eaten, abandoned]
+      description: |
+        question = waiting for an answer (clock running);
+        fact = fact card open (clock paused up to `factPauseCapMs`, then resumes);
+        escaped / eaten / abandoned = finished.
+
+    Clock:
+      type: object
+      required: [durationMs, elapsedMs, remainingMs, serverTime]
+      properties:
+        durationMs: { type: integer, examples: [90000] }
+        elapsedMs:
+          type: integer
+          description: Answering time used, excluding only the capped portion (`factPauseCapMs`) of each fact-card pause
+        remainingMs: { type: integer }
+        serverTime: { type: string, format: date-time }
+
+    GameModeId:
+      type: string
+      description: |
+        Registered game mode. `chase` is the only MVP mode. New modes get their own file in
+        `server/src/modes/` and are appended to this enum.
+      enum: [chase]
+      default: chase
+
+    GameModeInfo:
+      type: object
+      required: [id, name, durationMs]
+      properties:
+        id: { $ref: "#/components/schemas/GameModeId" }
+        name: { type: string, examples: [Cave Chase] }
+        description: { type: string }
+        durationMs: { type: integer }
+
+    RunStateBase:
+      type: object
+      required: [runId, mode, status, gapM, streak, answered, correct, clock]
+      properties:
+        runId: { type: string, format: uuid }
+        mode: { $ref: "#/components/schemas/GameModeId" }
+        modeState:
+          type: object
+          additionalProperties: true
+          description: |
+            Mode-specific state for modes added after the MVP. The `chase` mode uses the
+            top-level gapM and streak fields and leaves this empty.
+        status: { $ref: "#/components/schemas/RunStatus" }
+        gapM:
+          type: number
+          description: Current distance between explorer and monster, in metres. This is the score.
+        streak: { type: integer, minimum: 0 }
+        answered: { type: integer, minimum: 0 }
+        correct: { type: integer, minimum: 0 }
+        clock: { $ref: "#/components/schemas/Clock" }
+
+    QuestionRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status, question]
+          properties:
+            status: { type: string, const: question }
+            question: { $ref: "#/components/schemas/Question" }
+
+    FactRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status, lastAnswer, pauseEndsAt]
+          properties:
+            status: { type: string, const: fact }
+            lastAnswer: { $ref: "#/components/schemas/FactCard" }
+            pauseEndsAt:
+              type: string
+              format: date-time
+              description: Server timestamp when the fact-card pause cap expires and the clock resumes
+
+    EscapedRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status, result]
+          properties:
+            status: { type: string, const: escaped }
+            result:
+              allOf:
+                - $ref: "#/components/schemas/RunResult"
+                - type: object
+                  properties:
+                    outcome: { type: string, const: escaped }
+
+    EatenRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status, result]
+          properties:
+            status: { type: string, const: eaten }
+            result:
+              allOf:
+                - $ref: "#/components/schemas/RunResult"
+                - type: object
+                  properties:
+                    outcome: { type: string, const: eaten }
+
+    AbandonedRunState:
+      allOf:
+        - $ref: "#/components/schemas/RunStateBase"
+        - type: object
+          required: [status]
+          properties:
+            status: { type: string, const: abandoned }
+
+    RunState:
+      oneOf:
+        - $ref: "#/components/schemas/QuestionRunState"
+        - $ref: "#/components/schemas/FactRunState"
+        - $ref: "#/components/schemas/EscapedRunState"
+        - $ref: "#/components/schemas/EatenRunState"
+        - $ref: "#/components/schemas/AbandonedRunState"
+      discriminator:
+        propertyName: status
+        mapping:
+          question: "#/components/schemas/QuestionRunState"
+          fact: "#/components/schemas/FactRunState"
+          escaped: "#/components/schemas/EscapedRunState"
+          eaten: "#/components/schemas/EatenRunState"
+          abandoned: "#/components/schemas/AbandonedRunState"
+
+    RunStarted:
+      allOf:
+        - $ref: "#/components/schemas/QuestionRunState"
+        - type: object
+          required: [config]
+          properties:
+            config: { $ref: "#/components/schemas/GameConfig" }
+
+    GameConfig:
+      type: object
+      description: Rules the client needs to animate the chase locally between server responses
+      required: [durationMs, startGapM, monsterSpeedMps, factPauseCapMs]
+      properties:
+        durationMs: { type: integer, examples: [90000] }
+        startGapM: { type: number, examples: [40] }
+        monsterSpeedMps: { type: number, examples: [1] }
+        factPauseCapMs: { type: integer, examples: [5000] }
+
+    AnswerRequest:
+      type: object
+      required: [questionId, index, choiceIndex]
+      properties:
+        questionId: { type: string, format: uuid }
+        index:
+          type: integer
+          minimum: 1
+          description: Must match the current question's 1-based index in this run
+        choiceIndex: { type: integer, minimum: 0, maximum: 3 }
+
+    FactCard:
+      type: object
+      required: [correct, correctIndex, fact, gapDeltaM, responseMs]
+      properties:
+        correct: { type: boolean }
+        correctIndex: { type: integer, minimum: 0, maximum: 3 }
+        fact: { type: string, maxLength: 240 }
+        learnMoreUrl: { type: string, format: uri }
+        gapDeltaM:
+          type: number
+          description: Net change from this answer, including the monster's gain while the question was open
+        responseMs: { type: integer, description: Server-measured time from question shown to answer }
+
+    AnswerResult:
+      allOf:
+        - $ref: "#/components/schemas/FactCard"
+        - type: object
+          required: [run]
+          properties:
+            breakdown:
+              type: object
+              properties:
+                baseM: { type: number }
+                speedBonusM: { type: number }
+                streakMultiplier: { type: number }
+                monsterGainM: { type: number }
+                lungeM: { type: number }
+            run:
+              description: Status is `fact`, or `eaten` if this answer closed the gap
+              oneOf:
+                - $ref: "#/components/schemas/FactRunState"
+                - $ref: "#/components/schemas/EatenRunState"
+              discriminator:
+                propertyName: status
+                mapping:
+                  fact: "#/components/schemas/FactRunState"
+                  eaten: "#/components/schemas/EatenRunState"
+
+    RunResult:
+      type: object
+      required: [outcome, distanceM, survivedMs, rank]
+      properties:
+        outcome: { type: string, enum: [escaped, eaten] }
+        distanceM: { type: number, description: Final gap; 0 when eaten }
+        survivedMs: { type: integer }
+        rank: { type: integer, minimum: 1, description: Place on the global leaderboard }
+        personalBest: { type: boolean }
+
+    RunSummary:
+      type: object
+      required: [runId, nickname, outcome, distanceM, finishedAt]
+      properties:
+        runId: { type: string, format: uuid }
+        nickname: { $ref: "#/components/schemas/Nickname" }
+        outcome: { type: string, enum: [escaped, eaten] }
+        distanceM: { type: number }
+        finishedAt: { type: string, format: date-time }
+
+    LeaderboardEntry:
+      type: object
+      required: [rank, nickname, outcome, distanceM, survivedMs]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        nickname: { $ref: "#/components/schemas/Nickname" }
+        outcome:
+          type: string
+          enum: [escaped, eaten]
+          description: Client shows "EATEN" instead of a distance for eaten runs
+        distanceM: { type: number }
+        survivedMs: { type: integer }
+        isMe: { type: boolean }
+
+    Leaderboard:
+      type: object
+      required: [entries, generatedAt]
+      properties:
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/LeaderboardEntry" }
+        me:
+          description: The caller's best entry, present when a valid token was sent and they have a finished run
+          $ref: "#/components/schemas/LeaderboardEntry"
+        generatedAt: { type: string, format: date-time }
+
+    Event:
+      type: object
+      required: [slug, name, startsOn, endsOn]
+      properties:
+        slug: { type: string, examples: [o-week-t1-2027] }
+        name: { type: string, examples: [O-Week Term 1 2027] }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        questionEventTag:
+          type: string
+          description: If set, questions with this tag are mixed in during the event
+
+    EventInput:
+      type: object
+      required: [slug, name, startsOn, endsOn]
+      properties:
+        slug: { type: string, pattern: "^[a-z0-9-]+$" }
+        name: { type: string }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        questionEventTag: { type: string }
+
+    QuestionInput:
+      type: object
+      required: [text, options, correctIndex, fact, category, difficulty]
+      properties:
+        text: { type: string, maxLength: 140 }
+        options:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { type: string, maxLength: 60 }
+        correctIndex: { type: integer, minimum: 0, maximum: 3 }
+        fact: { type: string, maxLength: 240 }
+        learnMoreUrl: { type: string, format: uri }
+        category: { $ref: "#/components/schemas/QuestionCategory" }
+        difficulty: { type: integer, minimum: 1, maximum: 3 }
+        eventTag: { type: string }
+        active: { type: boolean, default: true }
+
+    QuestionPatch:
+      type: object
+      description: Any subset of QuestionInput fields
+      properties:
+        text: { type: string, maxLength: 140 }
+        options:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { type: string, maxLength: 60 }
+        correctIndex: { type: integer, minimum: 0, maximum: 3 }
+        fact: { type: string, maxLength: 240 }
+        learnMoreUrl: { type: string, format: uri }
+        category: { $ref: "#/components/schemas/QuestionCategory" }
+        difficulty: { type: integer, minimum: 1, maximum: 3 }
+        eventTag: { type: string }
+        active: { type: boolean }
+
+    AdminQuestion:
+      allOf:
+        - $ref: "#/components/schemas/QuestionInput"
+        - type: object
+          required: [questionId, createdAt, timesAsked]
+          properties:
+            questionId: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+            timesAsked: { type: integer }
+            accuracy: { type: number, minimum: 0, maximum: 1, description: Omitted when timesAsked is 0 }
+            avgResponseMs: { type: integer }
+
+    Stats:
+      type: object
+      required: [runs, uniquePlayers, returningPlayers, escapeRate, avgDistanceM, byHour, byCategory]
+      properties:
+        runs: { type: integer }
+        uniquePlayers: { type: integer }
+        returningPlayers:
+          type: integer
+          description: Players with runs on 2+ distinct days in the range
+        escapeRate: { type: number, minimum: 0, maximum: 1 }
+        avgDistanceM: { type: number }
+        byHour:
+          type: array
+          items:
+            type: object
+            required: [hour, runs]
+            properties:
+              hour: { type: string, format: date-time }
+              runs: { type: integer }
+        byCategory:
+          type: array
+          items:
+            type: object
+            required: [category, asked, accuracy]
+            properties:
+              category: { $ref: "#/components/schemas/QuestionCategory" }
+              asked: { type: integer }
+              accuracy: { type: number }
+        devsocLearning:
+          type: object
+          description: Accuracy on devsoc-* questions on a player's first run vs later runs
+          properties:
+            firstRunAccuracy: { type: number }
+            repeatRunAccuracy: { type: number }

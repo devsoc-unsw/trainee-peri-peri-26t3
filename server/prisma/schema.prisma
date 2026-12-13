@@ -1,0 +1,126 @@
+// After editing, run `npx prisma migrate dev --name <change>` from server/.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RunStatus {
+  question // waiting for an answer, clock running
+  fact // fact card open, clock paused
+  escaped
+  eaten
+  abandoned
+}
+
+enum RunOutcome {
+  escaped
+  eaten
+}
+
+/// One per device. Reused across runs while the token is valid.
+model Player {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// Not unique. Defaults to "player-1234".
+  nickname  String
+  /// SHA-256 of the token.
+  tokenHash String   @unique
+  /// Hidden from public leaderboards.
+  hidden    Boolean  @default(false)
+  /// Reserved for accounts. Always null for now.
+  accountId String?  @db.Uuid
+  createdAt DateTime @default(now())
+
+  runs Run[]
+}
+
+model Run {
+  id        String    @id @default(uuid()) @db.Uuid
+  playerId  String    @db.Uuid
+  player    Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  eventId   String?   @db.Uuid
+  event     Event?    @relation(fields: [eventId], references: [id])
+  /// File in src/modes/.
+  mode      String    @default("chase")
+  /// For other modes. Unused by chase.
+  modeState Json      @default("{}")
+  status    RunStatus @default(question)
+
+  /// Metres ahead of the monster. This is the score.
+  gapM      Float
+  streak    Int       @default(0)
+  answered  Int       @default(0)
+  correct   Int       @default(0)
+  /// Answering time only; fact-card pauses don't count.
+  elapsedMs Int       @default(0)
+
+  currentQuestionId  String?   @db.Uuid
+  /// Shuffled order of Question.options (e.g. [2, 0, 3, 1]) for currentQuestionId.
+  currentOptionOrder Int[]     @default([])
+  questionShownAt    DateTime?
+  factOpenedAt       DateTime?
+
+  outcome    RunOutcome?
+  survivedMs Int?
+  startedAt  DateTime    @default(now())
+  finishedAt DateTime?
+
+  answers Answer[]
+
+  @@index([playerId])
+  @@index([status, finishedAt])
+  @@index([eventId])
+}
+
+model Question {
+  id           String   @id @default(uuid()) @db.Uuid
+  text         String
+  /// Always 4.
+  options      String[]
+  correctIndex Int
+  /// Shown on the fact card.
+  fact         String
+  learnMoreUrl String?
+  /// A QuestionCategory from openapi.yaml.
+  category     String
+  /// 1 to 3
+  difficulty   Int
+  /// Only asked during the event with this tag.
+  eventTag     String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  answers Answer[]
+}
+
+model Answer {
+  id          String   @id @default(uuid()) @db.Uuid
+  runId       String   @db.Uuid
+  run         Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  questionId  String   @db.Uuid
+  question    Question @relation(fields: [questionId], references: [id])
+  /// Original index in Question.options (0-3), mapped back via Run.currentOptionOrder.
+  choiceIndex Int
+  correct     Boolean
+  responseMs  Int
+  gapDeltaM   Float
+  createdAt   DateTime @default(now())
+
+  @@index([runId])
+  @@index([questionId])
+}
+
+model Event {
+  id               String   @id @default(uuid()) @db.Uuid
+  slug             String   @unique
+  name             String
+  startsOn         DateTime @db.Date
+  endsOn           DateTime @db.Date
+  questionEventTag String?
+
+  runs Run[]
+}

@@ -1,5 +1,5 @@
 import cors from "cors";
-import express from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 
 import { adminRouter } from "./routes/admin.js";
 import { eventsRouter } from "./routes/events.js";
@@ -24,6 +24,16 @@ app.use(adminRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ code: "not_found", message: "No such route" });
+});
+
+// Express needs all four parameters to treat this as an error handler.
+app.use((error: { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
+  if (error.status && error.status < 500) {
+    res.status(error.status).json({ code: "bad_request", message: "Could not read the request body" });
+    return;
+  }
+  console.error(error);
+  res.status(500).json({ code: "internal_error", message: "Something went wrong" });
 });
 
 const port = Number(process.env.PORT ?? 8787);

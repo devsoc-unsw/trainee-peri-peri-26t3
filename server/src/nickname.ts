@@ -4,8 +4,13 @@ import { englishDataset, englishRecommendedTransformers, RegExpMatcher } from "o
 
 const NICKNAME = /^[A-Za-z0-9_-]{1,16}$/;
 
+// Real names and words that the filter would otherwise reject.
+const ALLOWED = ["harshit", "ashit", "cumming", "shiitake", "rapeti"];
+
+const dataset = englishDataset.build();
 const profanity = new RegExpMatcher({
-  ...englishDataset.build(),
+  ...dataset,
+  whitelistedTerms: [...(dataset.whitelistedTerms ?? []), ...ALLOWED],
   ...englishRecommendedTransformers,
 });
 

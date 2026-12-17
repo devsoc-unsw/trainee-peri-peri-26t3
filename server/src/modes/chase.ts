@@ -112,7 +112,9 @@ export function settle(
   const msUntilEscaped = CHASE_CONFIG.durationMs - elapsedMs;
   const usedMs = Math.min(runningMs, msUntilEaten, msUntilEscaped);
 
-  const settled = { ...state, gapM: Math.max(0, state.gapM - monsterGain(usedMs)) };
+  // Set 0 directly when caught: subtracting can leave a tiny gap like 7e-15, and the run never ends.
+  const gapM = usedMs === msUntilEaten ? 0 : Math.max(0, state.gapM - monsterGain(usedMs));
+  const settled = { ...state, gapM };
   const total = elapsedMs + usedMs;
   const outcome = isEaten(settled) ? "eaten" : isEscaped(total) ? "escaped" : null;
   return { state: settled, elapsedMs: total, usedMs, outcome };

@@ -171,7 +171,11 @@ runsRouter.post("/runs", requirePlayer, async (req, res) => {
   });
   for (const activeRun of activeRuns) {
     const settled = await settleRun(activeRun, now);
-    if (!settled.outcome) await saveRun(prisma, settled, { status: "abandoned", finishedAt: now });
+    // Not saveRun: this must also work if an answer was saved a moment ago.
+    await prisma.run.updateMany({
+      where: { id: settled.id, status: { in: ["question", "fact"] } },
+      data: { status: "abandoned", finishedAt: now },
+    });
   }
 
   const startedAt = new Date();
@@ -290,8 +294,11 @@ runsRouter.post("/runs/:runId/answers", requirePlayer, async (req, res) => {
 
   const latest = await prisma.run.findUniqueOrThrow({ where: { id: run.id } });
   if (!saved) {
-    const message = "This question was already answered";
-    res.status(409).json({ code: "wrong_question", message, run: await toRunJson(latest, now) });
+    const active = latest.status === "question" || latest.status === "fact";
+    const error = active
+      ? { code: "wrong_question", message: "This question was already answered" }
+      : { code: "run_not_active", message: "This run has ended" };
+    res.status(409).json({ ...error, run: await toRunJson(latest, now) });
     return;
   }
   res.json({
@@ -322,6 +329,11 @@ runsRouter.post("/runs/:runId/continue", requirePlayer, async (req, res) => {
   const run = await settleRun(loaded, now);
   if (run.outcome) {
     res.json(await toRunJson(run, now));
+    return;
+  }
+  // Another request may have changed the run while it was being settled.
+  if (run.status !== "fact") {
+    res.status(409).json(NO_FACT_CARD);
     return;
   }
 

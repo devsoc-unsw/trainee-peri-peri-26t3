@@ -27,8 +27,8 @@ body,
 }
 
 @keyframes float-up {
-  from { opacity: 1; translate: 0 0; }
-  to { opacity: 0; translate: 0 -40px; }
+  from { opacity: 1; translate: -50% 0; }
+  to { opacity: 0; translate: -50% -40px; }
 }
 
 .float-up {

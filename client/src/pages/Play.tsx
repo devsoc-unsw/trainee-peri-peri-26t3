@@ -180,7 +180,7 @@ export default function Play() {
   const monsterLeft = explorerLeft - 12 - (Math.min(gapM, SCENE_MAX_GAP_M) / SCENE_MAX_GAP_M) * 58
   // Escape track: the explorer runs toward the exit; the monster trails by the gap.
   const progress = elapsedMs / config.durationMs
-  const monsterProgress = Math.max(0, progress - gapM / 300)
+  const trackMonster = Math.max(0.03, progress - gapM / 300)
 
   const chip = 'font-pixel rounded-md border-2 border-black bg-[#0d0619d9] px-2.5 py-2 text-[13px] whitespace-nowrap shadow-[inset_0_0_0_2px_#3b2766]'
 
@@ -211,16 +211,11 @@ export default function Play() {
         {result && (
           <span
             key={question?.index}
-            className={`font-pixel float-up absolute bottom-[34%] -translate-x-1/2 text-base whitespace-nowrap [text-shadow:2px_2px_0_#000] ${result.correct ? 'text-emerald-300' : 'text-rose-400'}`}
+            className={`font-pixel float-up absolute bottom-[34%] text-base whitespace-nowrap [text-shadow:2px_2px_0_#000] ${result.correct ? 'text-emerald-300' : 'text-rose-400'}`}
             style={{ left: `${explorerLeft}%` }}
           >
             {result.gapDeltaM >= 0 ? '+' : '−'}
             {Math.abs(result.gapDeltaM).toFixed(1)}m
-          </span>
-        )}
-        {gapM >= SCENE_MAX_GAP_M && (
-          <span className="font-pixel absolute bottom-[12%] left-3 text-[10px] text-emerald-300 [text-shadow:1px_1px_0_#000]">
-            Monster far behind
           </span>
         )}
         <div
@@ -240,7 +235,7 @@ export default function Play() {
             src={bigfoot}
             alt=""
             className="pixelated absolute top-1/2 h-6 -translate-x-1/2 -translate-y-1/2"
-            style={{ left: `calc(${Math.max(0.03, monsterProgress) * 100}% - ${monsterProgress * 36}px + 6px)` }}
+            style={{ left: `calc(${trackMonster * 100}% - ${trackMonster * 36}px + 6px)` }}
           />
           <img
             src={explorer}
@@ -262,7 +257,7 @@ export default function Play() {
           <p className="font-quiz py-6 text-center text-2xl text-violet-300">Entering the cave…</p>
         ) : (
           <>
-            <h2 className="font-quiz text-center text-[26px] leading-tight font-medium">{question.text}</h2>
+            <h2 className="font-quiz text-center text-[26px] leading-tight font-medium [font-variant-ligatures:none]">{question.text}</h2>
             <div className="mt-1 grid grid-cols-2 gap-2.5">
               {question.options.map((option, i) => {
                 let style = 'bg-[#33205a] shadow-[inset_0_-4px_0_#00000055,inset_0_0_0_2px_#6a4bb0] enabled:hover:bg-[#3f2a6d] enabled:active:translate-y-0.5'

@@ -181,8 +181,15 @@ paths:
               schema: { $ref: "#/components/schemas/RunStarted" }
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: Unknown mode (`unknown_mode`) or event (`unknown_event`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "429":
           $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/NoQuestions"
 
   /runs/recent:
     get:
@@ -263,6 +270,11 @@ paths:
                     required: [run]
                     properties:
                       run: { $ref: "#/components/schemas/RunState" }
+        "422":
+          description: The `choiceIndex` is not an integer from 0 to 3 (`invalid_choice`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /runs/{runId}/continue:
     parameters:
@@ -287,6 +299,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          $ref: "#/components/responses/NoQuestions"
 
   /runs/{runId}/finish:
     parameters:
@@ -590,6 +604,11 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
     ValidationError:
       description: Request failed validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NoQuestions:
+      description: There are no active questions to ask (`no_questions`)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

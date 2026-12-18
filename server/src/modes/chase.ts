@@ -1,6 +1,8 @@
 // Rules for "chase" mode, from "Distance rules" in openapi.yaml. Keep database code out of here.
 // Another mode would get its own file, picked by run.mode.
 
+import { randomInt } from "node:crypto";
+
 export const CHASE_CONFIG = {
   durationMs: 90_000, // length of a run (answering time only)
   startGapM: 40, // starting distance from the monster
@@ -35,15 +37,10 @@ export type AnswerScore = {
   lungeM: number; // wrong-answer penalty
 };
 
-export function monsterGain(answeringMs: number): number {
-  return (Math.max(0, answeringMs) / 1000) * CHASE_CONFIG.monsterSpeedMps;
-}
+export type Outcome = "escaped" | "eaten";
 
-// Speed bonus falls linearly from speedBonusMaxM (instant answer) to 0 at speedBonusWindowMs.
-export function speedBonus(responseMs: number): number {
-  const { speedBonusMaxM, speedBonusWindowMs } = CHASE_CONFIG;
-  const fraction = 1 - Math.max(0, responseMs) / speedBonusWindowMs;
-  return Math.max(0, speedBonusMaxM * fraction);
+export function monsterGain(answeringMs: number): number {
+  return (answeringMs / 1000) * CHASE_CONFIG.monsterSpeedMps;
 }
 
 export function scoreAnswer(
@@ -52,70 +49,53 @@ export function scoreAnswer(
   responseMs: number,
 ): { state: ChaseState; score: AnswerScore } {
   const monsterGainM = monsterGain(responseMs);
-  const gapAfterMonster = state.gapM - monsterGainM;
-
-  // The monster caught the player before they answered.
-  if (gapAfterMonster <= 0) {
+  // Caught before answering: the answer doesn't count.
+  if (state.gapM - monsterGainM <= 0) {
     return {
       state: { gapM: 0, streak: 0 },
-      score: {
-        gapDeltaM: -state.gapM,
-        baseM: 0,
-        speedBonusM: 0,
-        streakMultiplier: 1,
-        monsterGainM,
-        lungeM: 0,
-      },
+      score: { gapDeltaM: -state.gapM, baseM: 0, speedBonusM: 0, streakMultiplier: 1, monsterGainM, lungeM: 0 },
     };
   }
 
+  let baseM = 0;
+  let speedBonusM = 0;
+  let streakMultiplier = 1;
+  let lungeM = 0;
   if (correct) {
-    const streak = state.streak + 1;
-    const multiplier = streak >= CHASE_CONFIG.streakThreshold ? CHASE_CONFIG.streakMultiplier : 1;
-    const baseM = CHASE_CONFIG.correctM;
-    const speedBonusM = speedBonus(responseMs);
-    const gapM = gapAfterMonster + (baseM + speedBonusM) * multiplier;
-    return {
-      state: { gapM, streak },
-      score: {
-        gapDeltaM: gapM - state.gapM,
-        baseM,
-        speedBonusM,
-        streakMultiplier: multiplier,
-        monsterGainM,
-        lungeM: 0,
-      },
-    };
+    const speed = Math.max(0, 1 - responseMs / CHASE_CONFIG.speedBonusWindowMs);
+    baseM = CHASE_CONFIG.correctM;
+    speedBonusM = CHASE_CONFIG.speedBonusMaxM * speed;
+    if (state.streak + 1 >= CHASE_CONFIG.streakThreshold) streakMultiplier = CHASE_CONFIG.streakMultiplier;
+  } else {
+    lungeM = CHASE_CONFIG.wrongM;
   }
 
-  const gapM = Math.max(0, gapAfterMonster - CHASE_CONFIG.wrongM);
+  const gapM = Math.max(0, state.gapM - monsterGainM + (baseM + speedBonusM) * streakMultiplier - lungeM);
   return {
-    state: { gapM, streak: 0 },
-    score: {
-      gapDeltaM: gapM - state.gapM,
-      baseM: 0,
-      speedBonusM: 0,
-      streakMultiplier: 1,
-      monsterGainM,
-      lungeM: CHASE_CONFIG.wrongM,
-    },
+    state: { gapM, streak: correct ? state.streak + 1 : 0 },
+    score: { gapDeltaM: gapM - state.gapM, baseM, speedBonusM, streakMultiplier, monsterGainM, lungeM },
   };
 }
 
+// Random pick from the least-asked questions, so every question comes up before any repeats.
 export function nextQuestionId(allIds: string[], askedIds: string[]): string {
-  if (allIds.length === 0) throw new Error("No active questions");
+  const last = askedIds.at(-1);
+  const candidates = allIds.length > 1 ? allIds.filter((id) => id !== last) : allIds;
 
-  const counts = new Map<string, number>();
-  for (const id of allIds) counts.set(id, 0);
-  for (const id of askedIds) {
-    if (counts.has(id)) counts.set(id, counts.get(id)! + 1);
+  const timesAsked = (id: string) => askedIds.filter((askedId) => askedId === id).length;
+  const fewest = Math.min(...candidates.map(timesAsked));
+  const pool = candidates.filter((id) => timesAsked(id) === fewest);
+  return pool[randomInt(pool.length)];
+}
+
+// A random order to show a question's options in: order[shownIndex] is the index in question.options.
+export function shuffledOptionOrder(): number[] {
+  const order = [0, 1, 2, 3];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
   }
-
-  const lastAsked = askedIds.at(-1);
-  const pool = allIds.length > 1 ? allIds.filter((id) => id !== lastAsked) : allIds;
-  const fewest = Math.min(...pool.map((id) => counts.get(id)!));
-  const candidates = pool.filter((id) => counts.get(id) === fewest);
-  return candidates[Math.floor(Math.random() * candidates.length)];
+  return order;
 }
 
 export function isEaten(state: ChaseState): boolean {
@@ -124,4 +104,23 @@ export function isEaten(state: ChaseState): boolean {
 
 export function isEscaped(elapsedMs: number): boolean {
   return elapsedMs >= CHASE_CONFIG.durationMs;
+}
+
+// Runs the clock forward by runningMs, stopping early if the monster catches up or time runs out.
+// Stopping early means a late request gets the same result as one sent on time.
+export function settle(
+  state: ChaseState,
+  elapsedMs: number,
+  runningMs: number,
+): { state: ChaseState; elapsedMs: number; usedMs: number; outcome: Outcome | null } {
+  const msUntilEaten = Math.ceil((state.gapM / CHASE_CONFIG.monsterSpeedMps) * 1000);
+  const msUntilEscaped = CHASE_CONFIG.durationMs - elapsedMs;
+  const usedMs = Math.min(runningMs, msUntilEaten, msUntilEscaped);
+
+  // Set 0 directly when caught: subtracting can leave a tiny gap like 7e-15, and the run never ends.
+  const gapM = usedMs === msUntilEaten ? 0 : Math.max(0, state.gapM - monsterGain(usedMs));
+  const settled = { ...state, gapM };
+  const total = elapsedMs + usedMs;
+  const outcome = isEaten(settled) ? "eaten" : isEscaped(total) ? "escaped" : null;
+  return { state: settled, elapsedMs: total, usedMs, outcome };
 }

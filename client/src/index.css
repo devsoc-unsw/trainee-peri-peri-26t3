@@ -1,1 +1,26 @@
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
 @import "tailwindcss";
+
+@theme {
+  --font-pixel: "Press Start 2P", ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: #170d2b;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+}
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.bob {
+  animation: bob 0.4s ease-in-out infinite;
+}

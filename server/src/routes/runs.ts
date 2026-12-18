@@ -208,7 +208,7 @@ runsRouter.post("/runs", requirePlayer, async (req, res) => {
       mode,
       gapM: CHASE_CONFIG.startGapM,
       currentQuestionId: question.id,
-      currentOptionOrder: shuffledOptionOrder(),
+      currentOptionOrder: shuffledOptionOrder(question.options.length),
       questionShownAt: startedAt,
       startedAt,
     },
@@ -280,8 +280,9 @@ runsRouter.post("/runs/:runId/answers", requirePlayer, async (req, res) => {
     res.status(409).json({ code: "wrong_question", message, run: await toRunJson(run, now) });
     return;
   }
-  if (!Number.isInteger(choiceIndex) || choiceIndex < 0 || choiceIndex > 3) {
-    res.status(422).json({ code: "invalid_choice", message: "choiceIndex must be 0 to 3" });
+  const optionCount = run.currentOptionOrder.length;
+  if (!Number.isInteger(choiceIndex) || choiceIndex < 0 || choiceIndex >= optionCount) {
+    res.status(422).json({ code: "invalid_choice", message: `choiceIndex must be 0 to ${optionCount - 1}` });
     return;
   }
 
@@ -383,7 +384,7 @@ runsRouter.post("/runs/:runId/continue", requirePlayer, async (req, res) => {
     gapM: state.gapM,
     elapsedMs,
     currentQuestionId: question.id,
-    currentOptionOrder: shuffledOptionOrder(),
+    currentOptionOrder: shuffledOptionOrder(question.options.length),
     questionShownAt: shownAt,
     factOpenedAt: null,
   });

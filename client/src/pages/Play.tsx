@@ -212,14 +212,14 @@ export default function Play() {
           <span
             key={question?.index}
             className={`font-pixel float-up absolute bottom-[34%] text-base whitespace-nowrap [text-shadow:2px_2px_0_#000] ${result.correct ? 'text-emerald-300' : 'text-rose-400'}`}
-            style={{ left: `${explorerLeft}%` }}
+            style={{ left: `${explorerLeft}%`, translate: '-50% 0' }}
           >
             {result.gapDeltaM >= 0 ? '+' : '−'}
             {Math.abs(result.gapDeltaM).toFixed(1)}m
           </span>
         )}
         <div
-          className={`pointer-events-none absolute inset-0 transition-shadow duration-300 ${danger ? 'animate-pulse shadow-[inset_0_0_60px_10px_#ff2b56aa]' : ''}`}
+          className={`pointer-events-none absolute inset-0 transition-shadow duration-300 ${danger ? 'motion-safe:animate-pulse shadow-[inset_0_0_60px_10px_#ff2b56aa]' : ''}`}
         />
       </div>
 

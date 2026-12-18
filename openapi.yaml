@@ -31,7 +31,7 @@ info:
     is valid, every rerun on that device reuses the same player and nickname. Lose the token
     and you simply start again as a new player. Only a hash of the token is stored.
 
-    Leaderboard: one global board of each player's best run.
+    Leaderboard: each player's best run across all time or today in Sydney.
 servers:
   - url: http://localhost:8787
     description: Local dev
@@ -328,16 +328,23 @@ paths:
     get:
       tags: [leaderboards]
       operationId: getLeaderboard
-      summary: The global leaderboard, plus the caller's own rank if a token is sent
+      summary: Leaderboard for the selected period and the caller's own rank
       description: |
-        One global board across all time. Escaped runs rank above eaten runs. Escaped runs
-        are ordered by distance desc; eaten runs by survival time desc. Ties go to the
-        earlier run. One entry per player (their best run). Hidden players are excluded.
+        Each player contributes their best run in the selected period. Escaped runs rank
+        above eaten runs. Greater distance wins for escaped runs and longer survival wins
+        for eaten runs. Ties go to the earlier finish. Hidden players can see their own
+        place but are excluded for other callers.
       security: [{}, { playerToken: [] }]
       parameters:
         - name: mode
           in: query
           schema: { $ref: "#/components/schemas/GameModeId" }
+        - name: period
+          in: query
+          description: |
+            `all` includes all time. `today` includes runs whose `finishedAt` falls
+            from midnight inclusive to the next midnight exclusive in Australia/Sydney.
+          schema: { type: string, enum: [all, today], default: all }
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 3 }
@@ -347,6 +354,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Leaderboard" }
+        "400":
+          description: Invalid or repeated `period` (`invalid_period`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /modes:
     get:
@@ -893,7 +905,7 @@ components:
         outcome: { type: string, enum: [escaped, eaten] }
         distanceM: { type: number, description: Final gap; 0 when eaten }
         survivedMs: { type: integer }
-        rank: { type: integer, minimum: 1, description: Place on the global leaderboard }
+        rank: { type: integer, minimum: 1, description: Place on the all-time leaderboard }
         personalBest: { type: boolean }
 
     RunSummary:
@@ -928,7 +940,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/LeaderboardEntry" }
         me:
-          description: The caller's best entry, present when a valid token was sent and they have a finished run
+          description: The authenticated caller's best entry in the selected period, if any, even outside the limit
           $ref: "#/components/schemas/LeaderboardEntry"
         generatedAt: { type: string, format: date-time }
 

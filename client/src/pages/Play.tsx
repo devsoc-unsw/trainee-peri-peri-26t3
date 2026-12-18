@@ -25,6 +25,11 @@ function isFinished(run: RunState): boolean {
   return run.status === 'escaped' || run.status === 'eaten' || run.status === 'abandoned'
 }
 
+// How long the right/wrong colours stay up before the next question replaces them.
+const FLASH_MS = 700
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
 export default function Play() {
   const navigate = useNavigate()
   const [run, setRun] = useState<RunState | null>(null)
@@ -33,7 +38,8 @@ export default function Play() {
   const [now, setNow] = useState(() => Date.now())
   const [question, setQuestion] = useState<Question | null>(null) // stays visible under the fact card
   const [chosen, setChosen] = useState<number | null>(null)
-  const [result, setResult] = useState<AnswerResult | null>(null)
+  const [result, setResult] = useState<AnswerResult | null>(null) // set while the answer is flashing
+  const [lastFact, setLastFact] = useState<FactCard | null>(null) // one line under the next question
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const started = useRef(false)
@@ -122,6 +128,8 @@ export default function Play() {
       })
   }, [run, active, remainingMs, gapM, apply, handleError])
 
+  // Flash right/wrong on the options, then go straight to the next question. The server pauses the
+  // clock while the answer is showing, so the flash costs the player no time.
   async function answer(choiceIndex: number) {
     if (!run || run.status !== 'question' || !question || busy) return
     setBusy(true)
@@ -131,21 +139,21 @@ export default function Play() {
         method: 'POST',
         body: { questionId: question.questionId, index: question.index, choiceIndex },
       })
-      apply(res.run)
       setResult(res)
+      if (isFinished(res.run)) {
+        await wait(FLASH_MS)
+        apply(res.run)
+        return
+      }
+      apply(res.run)
+      const [nextState] = await Promise.all([
+        api<RunState>(`/runs/${run.runId}/continue`, { method: 'POST' }),
+        wait(FLASH_MS),
+      ])
+      setLastFact(res)
+      apply(nextState)
     } catch (err) {
-      handleError(err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function next() {
-    if (!run || busy) return
-    setBusy(true)
-    try {
-      apply(await api<RunState>(`/runs/${run.runId}/continue`, { method: 'POST' }))
-    } catch (err) {
+      setResult(null)
       handleError(err)
     } finally {
       setBusy(false)
@@ -163,9 +171,7 @@ export default function Play() {
     )
   }
 
-  const fact: FactCard | undefined = result ?? run?.lastAnswer
   const inFact = run?.status === 'fact'
-  const pauseLeftS = inFact && snap?.runningFrom ? Math.max(0, Math.ceil((snap.runningFrom - now) / 1000)) : 0
   const danger = gapM < 15
 
   // Scene positions, as % of the scene width.
@@ -238,13 +244,20 @@ export default function Play() {
         {/* Question */}
         {run && question && (
           <section className="flex flex-col gap-3">
-            <p className="text-xs text-violet-400">Question {question.index}</p>
+            {result ? (
+              <p className={`font-pixel text-xs ${result.correct ? 'text-emerald-300' : 'text-rose-300'}`}>
+                {result.correct ? 'CORRECT!' : 'WRONG!'} {result.gapDeltaM >= 0 ? '+' : ''}
+                {result.gapDeltaM.toFixed(1)} m
+              </p>
+            ) : (
+              <p className="text-xs text-violet-400">Question {question.index}</p>
+            )}
             <h2 className="text-lg leading-snug font-semibold">{question.text}</h2>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {question.options.map((option, i) => {
                 let style = 'bg-violet-800 hover:bg-violet-700 active:bg-violet-600'
-                if (inFact && fact) {
-                  if (i === fact.correctIndex) style = 'bg-emerald-600'
+                if (result) {
+                  if (i === result.correctIndex) style = 'bg-emerald-600'
                   else if (i === chosen) style = 'bg-rose-700'
                   else style = 'bg-violet-900 opacity-60'
                 } else if (i === chosen) {
@@ -262,43 +275,17 @@ export default function Play() {
                 )
               })}
             </div>
+            {lastFact && !result && (
+              <p className="text-sm text-violet-300">
+                <span className={lastFact.correct ? 'text-emerald-300' : 'text-rose-300'}>
+                  {lastFact.correct ? '✓' : '✗'}
+                </span>{' '}
+                {lastFact.fact}
+              </p>
+            )}
           </section>
         )}
 
-        {/* Fact card */}
-        {inFact && fact && (
-          <section className="flex flex-col gap-3 rounded-xl border-2 border-violet-600 bg-violet-950 p-4">
-            <div className="flex items-center justify-between">
-              <span className={`font-pixel text-sm ${fact.correct ? 'text-emerald-300' : 'text-rose-300'}`}>
-                {fact.correct ? 'CORRECT!' : 'WRONG!'}
-              </span>
-              <span className={`font-pixel text-sm ${fact.gapDeltaM >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                {fact.gapDeltaM >= 0 ? '+' : ''}
-                {fact.gapDeltaM.toFixed(1)} m
-              </span>
-            </div>
-            {result?.breakdown && fact.correct && (
-              <p className="text-xs text-violet-300">
-                +{result.breakdown.baseM} base, +{result.breakdown.speedBonusM.toFixed(1)} speed
-                {result.breakdown.streakMultiplier > 1 ? `, ×${result.breakdown.streakMultiplier} streak` : ''}, −
-                {result.breakdown.monsterGainM.toFixed(1)} monster
-              </p>
-            )}
-            <p className="text-violet-100">{fact.fact}</p>
-            {fact.learnMoreUrl && (
-              <a href={fact.learnMoreUrl} target="_blank" rel="noreferrer" className="text-sm text-amber-300 underline">
-                Learn more
-              </a>
-            )}
-            <button
-              onClick={() => void next()}
-              disabled={busy}
-              className="font-pixel rounded-lg bg-amber-400 px-4 py-3 text-sm text-violet-950 shadow-[0_4px_0_#b45309] disabled:opacity-60"
-            >
-              {pauseLeftS > 0 ? `NEXT (clock paused ${pauseLeftS}s)` : 'NEXT — HURRY!'}
-            </button>
-          </section>
-        )}
       </div>
     </main>
   )

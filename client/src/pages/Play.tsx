@@ -252,7 +252,7 @@ export default function Play() {
       </div>
 
       {/* Question sheet: bottom 60% on phones, floating panel on kiosks */}
-      <section className="relative z-10 flex flex-1 shrink-0 flex-col gap-2.5 border-t-[3px] border-black bg-[#170d2b] p-3.5 pb-[calc(14px+env(safe-area-inset-bottom))] shadow-[inset_0_3px_0_#3b2766,0_-10px_24px_#0008] kiosk:absolute kiosk:top-[15%] kiosk:left-1/2 kiosk:w-[min(860px,88%)] kiosk:flex-none kiosk:-translate-x-1/2 kiosk:rounded-[14px] kiosk:border-[3px] kiosk:bg-[#170d2be6] kiosk:px-5 kiosk:py-[18px] kiosk:shadow-[inset_0_0_0_3px_#3b2766,0_12px_30px_#000a]">
+      <section className="relative z-10 flex flex-1 flex-col gap-2.5 border-t-[3px] border-black bg-[#170d2b] p-3.5 pb-[calc(14px+env(safe-area-inset-bottom))] shadow-[inset_0_3px_0_#3b2766,0_-10px_24px_#0008] kiosk:absolute kiosk:top-[15%] kiosk:left-1/2 kiosk:w-[min(860px,88%)] kiosk:-translate-x-1/2 kiosk:rounded-[14px] kiosk:border-[3px] kiosk:bg-[#170d2be6] kiosk:px-5 kiosk:py-[18px] kiosk:shadow-[inset_0_0_0_3px_#3b2766,0_12px_30px_#000a]">
         {!run || !question ? (
           <p className="font-quiz py-6 text-center text-2xl text-violet-300">Entering the cave…</p>
         ) : (

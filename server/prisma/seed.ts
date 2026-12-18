@@ -17,7 +17,7 @@ const DEMO_PLAYER_TOKEN = "dev-player-token";
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 // ============================================================================================
-// QUESTIONS. Add yours to the end of this list, copying the shape of the ones above it.
+// QUESTIONS. Add yours anywhere in this list, copying the shape of the ones around it.
 //   text:         the question, at most 140 characters
 //   options:      4 answers, or 2 for yes/no and true/false; each at most 120 characters
 //                 (shuffled for every player, except 2-option questions keep their order)
@@ -25,7 +25,8 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 //   fact:         shown after answering, at most 240 characters
 //   category:     optional, one of: devsoc-about, devsoc-projects, devsoc-get-involved,
 //                 devsoc-history, tech-trivia, unsw-campus (defaults to devsoc-about)
-// Then run `npx prisma db seed` from server/. Removing a question here retires it.
+// Then run `npx prisma db seed` from server/. Removing a question here retires it, and so does
+// editing its text: the edited version is saved as a new question.
 // ============================================================================================
 type SeedQuestion = {
   text: string;
@@ -339,7 +340,11 @@ const questionList: SeedQuestion[] = [
 ];
 
 // Each question gets a fixed id from its position, so re-running the seed updates it in place.
-const questionId = (position: number) => `11111111-0000-4000-8000-${String(position).padStart(12, "0")}`;
+// Worked out from the text, so a question keeps its id wherever it sits in the list.
+function questionId(text: string): string {
+  const hash = createHash("sha256").update(text).digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
 
 const CATEGORIES = ["devsoc-about", "devsoc-projects", "devsoc-get-involved", "devsoc-history", "tech-trivia", "unsw-campus"];
 
@@ -355,7 +360,7 @@ const questions = questionList.map((q, i) => {
   const category = q.category ?? "devsoc-about";
   if (!CATEGORIES.includes(category)) throw new Error(`${where}: unknown category "${category}"`);
   return {
-    id: questionId(i + 1),
+    id: questionId(q.text),
     text: q.text,
     options: q.options,
     correctIndex: q.correctIndex,
@@ -366,6 +371,9 @@ const questions = questionList.map((q, i) => {
     active: true,
   };
 });
+
+const duplicate = questions.find((q, i) => questions.findIndex((other) => other.id === q.id) !== i);
+if (duplicate) throw new Error(`The question "${duplicate.text.slice(0, 40)}" is in the list twice`);
 
 async function main() {
   for (const question of questions) {

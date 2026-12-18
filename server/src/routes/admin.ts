@@ -12,7 +12,7 @@ adminRouter.get("/admin/questions", requireAdmin, (_req, res) => {
 });
 
 adminRouter.post("/admin/questions", requireAdmin, (_req, res) => {
-  // TODO(adminCreateQuestion): Validate (4 options, correctIndex 0-3), create, return 201.
+  // TODO(adminCreateQuestion): Validate (4 options, or 2 for yes/no; correctIndex within them), create, return 201.
   res.status(501).json({ code: "not_implemented", message: "adminCreateQuestion is not implemented yet" });
 });
 

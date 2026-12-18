@@ -1,13 +1,24 @@
 import { Router } from "express";
 
+import { CHASE_INFO } from "../modes/chase.js";
+import { currentEvent } from "../runEngine.js";
+
 export const eventsRouter = Router();
 
 eventsRouter.get("/modes", (_req, res) => {
-  // TODO(listModes): Return [CHASE_INFO] from modes/chase.ts.
-  res.status(501).json({ code: "not_implemented", message: "listModes is not implemented yet" });
+  res.json([CHASE_INFO]);
 });
 
-eventsRouter.get("/events/current", (_req, res) => {
-  // TODO(getCurrentEvent): Return today's event (Sydney time), or 204 if there isn't one.
-  res.status(501).json({ code: "not_implemented", message: "getCurrentEvent is not implemented yet" });
+eventsRouter.get("/events/current", async (_req, res) => {
+  const event = await currentEvent();
+  if (!event) {
+    res.status(204).end();
+    return;
+  }
+  res.json({
+    slug: event.slug,
+    name: event.name,
+    startsOn: event.startsOn.toISOString().slice(0, 10),
+    endsOn: event.endsOn.toISOString().slice(0, 10),
+  });
 });

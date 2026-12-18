@@ -36,8 +36,14 @@ export type AnswerScore = {
 };
 
 export function monsterGain(answeringMs: number): number {
-  // TODO(chase.monsterGain): seconds * CHASE_CONFIG.monsterSpeedMps
-  throw new Error(`monsterGain(${answeringMs}) is not implemented yet`);
+  return (Math.max(0, answeringMs) / 1000) * CHASE_CONFIG.monsterSpeedMps;
+}
+
+// Speed bonus falls linearly from speedBonusMaxM (instant answer) to 0 at speedBonusWindowMs.
+export function speedBonus(responseMs: number): number {
+  const { speedBonusMaxM, speedBonusWindowMs } = CHASE_CONFIG;
+  const fraction = 1 - Math.max(0, responseMs) / speedBonusWindowMs;
+  return Math.max(0, speedBonusMaxM * fraction);
 }
 
 export function scoreAnswer(
@@ -45,26 +51,77 @@ export function scoreAnswer(
   correct: boolean,
   responseMs: number,
 ): { state: ChaseState; score: AnswerScore } {
-  // TODO(chase.scoreAnswer): Subtract monsterGain(responseMs) first; if gapM <= 0, the monster
-  // already caught the player (gap stays 0, streak resets). Otherwise right: +correctM plus speed
-  // bonus, times streakMultiplier once the new streak >= streakThreshold. Wrong: -wrongM, reset
-  // the streak. The gap can't go below 0.
-  throw new Error(`scoreAnswer(${JSON.stringify(state)}, ${correct}, ${responseMs}) is not implemented yet`);
+  const monsterGainM = monsterGain(responseMs);
+  const gapAfterMonster = state.gapM - monsterGainM;
+
+  // The monster caught the player before they answered.
+  if (gapAfterMonster <= 0) {
+    return {
+      state: { gapM: 0, streak: 0 },
+      score: {
+        gapDeltaM: -state.gapM,
+        baseM: 0,
+        speedBonusM: 0,
+        streakMultiplier: 1,
+        monsterGainM,
+        lungeM: 0,
+      },
+    };
+  }
+
+  if (correct) {
+    const streak = state.streak + 1;
+    const multiplier = streak >= CHASE_CONFIG.streakThreshold ? CHASE_CONFIG.streakMultiplier : 1;
+    const baseM = CHASE_CONFIG.correctM;
+    const speedBonusM = speedBonus(responseMs);
+    const gapM = gapAfterMonster + (baseM + speedBonusM) * multiplier;
+    return {
+      state: { gapM, streak },
+      score: {
+        gapDeltaM: gapM - state.gapM,
+        baseM,
+        speedBonusM,
+        streakMultiplier: multiplier,
+        monsterGainM,
+        lungeM: 0,
+      },
+    };
+  }
+
+  const gapM = Math.max(0, gapAfterMonster - CHASE_CONFIG.wrongM);
+  return {
+    state: { gapM, streak: 0 },
+    score: {
+      gapDeltaM: gapM - state.gapM,
+      baseM: 0,
+      speedBonusM: 0,
+      streakMultiplier: 1,
+      monsterGainM,
+      lungeM: CHASE_CONFIG.wrongM,
+    },
+  };
 }
 
 export function nextQuestionId(allIds: string[], askedIds: string[]): string {
-  // TODO(chase.nextQuestionId): Pick a random id from the least-asked ids in allIds (so once all
-  // have been asked, reshuffle and start a new cycle), without repeating askedIds.at(-1) when
-  // allIds.length > 1.
-  throw new Error(`nextQuestionId(${allIds.length} ids, ${askedIds.length} asked) is not implemented yet`);
+  if (allIds.length === 0) throw new Error("No active questions");
+
+  const counts = new Map<string, number>();
+  for (const id of allIds) counts.set(id, 0);
+  for (const id of askedIds) {
+    if (counts.has(id)) counts.set(id, counts.get(id)! + 1);
+  }
+
+  const lastAsked = askedIds.at(-1);
+  const pool = allIds.length > 1 ? allIds.filter((id) => id !== lastAsked) : allIds;
+  const fewest = Math.min(...pool.map((id) => counts.get(id)!));
+  const candidates = pool.filter((id) => counts.get(id) === fewest);
+  return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
 export function isEaten(state: ChaseState): boolean {
-  // TODO(chase.isEaten): gapM <= 0
-  throw new Error(`isEaten(${JSON.stringify(state)}) is not implemented yet`);
+  return state.gapM <= 0;
 }
 
 export function isEscaped(elapsedMs: number): boolean {
-  // TODO(chase.isEscaped): elapsedMs >= CHASE_CONFIG.durationMs
-  throw new Error(`isEscaped(${elapsedMs}) is not implemented yet`);
+  return elapsedMs >= CHASE_CONFIG.durationMs;
 }

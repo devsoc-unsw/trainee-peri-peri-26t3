@@ -3,11 +3,18 @@
 A 90-second quiz game for the DevSoc booth. A monster chases you: right answers pull you ahead,
 wrong ones let it catch up. Last 90 seconds to escape.
 
-No accounts. Players type a nickname before their first run (or skip and get `player-4821`). The
-device remembers them, so reruns keep the same name. Best runs go on one global leaderboard.
+No accounts. Players start with a random nickname like `player-4821`. They can change it after a
+run or from the title screen. The device remembers the player, so renaming keeps their scores.
 
-The game API works. The pages and the `/admin` routes are still placeholders, each with a `TODO`
-saying what to build.
+The leaderboard opens on **Today** and resets at midnight in Sydney. Each player's best finish
+for the selected period counts. Switch to **All time** to see the same rankings used on the
+title and result screens. The Today view needs the daily leaderboard API.
+
+The booth and admin pages and the `/admin` routes are still placeholders.
+
+Run `npm test -w client` for state transitions and `npm run lint -w client` for Oxlint and ESLint.
+The ESLint baseline records two existing issues, the run page's flags and the API response type's
+optional fields. Remove the matching baseline entry when each is migrated.
 
 - `server/`: Express + TypeScript + Prisma (Postgres)
 - `client/`: React + Vite + Tailwind + React Router

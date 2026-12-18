@@ -27,6 +27,30 @@
   z-index: -1;
 }
 
+/* Scroll the art and characters together if the form outgrows the viewport. */
+.cave:has(.cave-actors) {
+  position: relative;
+  padding-bottom: calc(6rem + max(4.5rem, 10dvh));
+}
+
+.cave:has(.cave-actors) .cave-scene {
+  position: absolute;
+}
+
+.cave-content:has(.cave-actors) {
+  margin-bottom: 0;
+}
+
+.cave-actors {
+  position: absolute;
+  inset-inline: 0;
+  /* The ground line runs around y = 968 in the 1080px cave sprite. */
+  bottom: calc(100% * (1080 - 968) / 1080);
+  width: min(28rem, 100% - 1.5rem);
+  margin-inline: auto;
+  pointer-events: none;
+}
+
 .cave-scene::after {
   content: '';
   position: absolute;

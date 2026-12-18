@@ -17,7 +17,7 @@ export default function CaveScreen({ action, children }: { action: ReactNode; ch
         </Link>
         {action}
       </header>
-      <div className="mx-auto my-auto flex w-full max-w-3xl flex-col items-center gap-5 px-3 pt-4 pb-12 sm:px-8">
+      <div className="cave-content mx-auto my-auto flex w-full max-w-3xl flex-col items-center gap-5 px-3 pt-4 pb-12 sm:px-8">
         {children}
       </div>
     </main>

@@ -137,9 +137,11 @@ export default function NicknameDialogue({ result }: { result?: RunResult }) {
         </div>
         <span aria-hidden="true" className="absolute -bottom-4 left-[21%] size-7 rotate-45 border-r-3 border-b-3 border-[#dfdbef] bg-[#26243b]" />
       </form>
-      <div className="mt-7 flex items-end justify-between pr-[5%] pl-[15%]">
-        <img className="pixelated h-16 sm:h-20" src={explorer} alt="" />
-        <img className="pixelated h-20 sm:h-24" src={bigfoot} alt="" />
+      <div className="cave-actors">
+        <div className="flex items-end justify-between pr-[5%] pl-[15%]">
+          <img className="pixelated h-16 sm:h-20" src={explorer} alt="" />
+          <img className="pixelated h-20 sm:h-24" src={bigfoot} alt="" />
+        </div>
       </div>
     </div>
   )

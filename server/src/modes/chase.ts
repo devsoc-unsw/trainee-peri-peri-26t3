@@ -89,8 +89,10 @@ export function nextQuestionId(allIds: string[], askedIds: string[]): string {
 }
 
 // A random order to show a question's options in: order[shownIndex] is the index in question.options.
-export function shuffledOptionOrder(): number[] {
-  const order = [0, 1, 2, 3];
+// Yes/no and true/false questions (2 options) keep their order; flipping them just confuses players.
+export function shuffledOptionOrder(optionCount = 4): number[] {
+  const order = Array.from({ length: optionCount }, (_, i) => i);
+  if (optionCount <= 2) return order;
   for (let i = order.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
     [order[i], order[j]] = [order[j], order[i]];

@@ -39,25 +39,6 @@ export default function Play() {
   const started = useRef(false)
   const finishing = useRef(false)
 
-  const handleError = useCallback(
-    (err: unknown) => {
-      if (err instanceof ApiError && err.status === 401) {
-        // Stale token (e.g. the database was reset): forget it and start fresh from the title.
-        clearIdentity()
-        navigate('/')
-        return
-      }
-      // 409 = the server's state moved on (e.g. the run ended); it sends the current state.
-      const data = err instanceof ApiError ? (err.data as { run?: RunState } | undefined) : undefined
-      if (data?.run) {
-        applyRef.current(data.run)
-        return
-      }
-      setError(err instanceof ApiError ? err.message : 'Lost connection to the server.')
-    },
-    [navigate],
-  )
-
   const apply = useCallback(
     (state: RunState) => {
       const receivedAt = Date.now()
@@ -78,10 +59,25 @@ export default function Play() {
     },
     [navigate],
   )
-  const applyRef = useRef(apply)
-  useEffect(() => {
-    applyRef.current = apply
-  }, [apply])
+
+  const handleError = useCallback(
+    (err: unknown) => {
+      if (err instanceof ApiError && err.status === 401) {
+        // Stale token (e.g. the database was reset): forget it and start fresh from the title.
+        clearIdentity()
+        navigate('/')
+        return
+      }
+      // 409 = the server's state moved on (e.g. the run ended); it sends the current state.
+      const data = err instanceof ApiError ? (err.data as { run?: RunState } | undefined) : undefined
+      if (data?.run) {
+        apply(data.run)
+        return
+      }
+      setError(err instanceof ApiError ? err.message : 'Lost connection to the server.')
+    },
+    [apply, navigate],
+  )
 
   // Start a run once (StrictMode mounts twice in development).
   useEffect(() => {

@@ -182,13 +182,13 @@ export default function Play() {
   const progress = elapsedMs / config.durationMs
   const trackMonster = Math.max(0.03, progress - gapM / 300)
 
-  const chip = 'font-pixel rounded-md border-2 border-black bg-[#0d0619d9] px-2.5 py-2 text-[13px] whitespace-nowrap shadow-[inset_0_0_0_2px_#3b2766]'
+  const chip = 'font-pixel rounded-md border-2 border-black bg-[#0d0619d9] px-[9px] py-2 text-[11px] whitespace-nowrap kiosk:px-2.5 kiosk:text-[13px] shadow-[inset_0_0_0_2px_#3b2766]'
 
   return (
-    <main className="relative h-dvh overflow-hidden bg-[#170d2b] text-violet-50">
-      {/* Chase scene, full screen */}
+    <main className="relative flex h-dvh flex-col overflow-x-hidden overflow-y-auto bg-[#170d2b] text-violet-50">
+      {/* Chase scene: top 40% on phones (shrinking to 25% if a long question needs room), full screen on kiosks */}
       <div
-        className="pixelated absolute inset-0"
+        className="pixelated relative min-h-[25%] basis-[40%] kiosk:absolute kiosk:inset-0"
         style={{
           backgroundImage: `url(${caveScroller})`,
           backgroundSize: 'auto 100%',
@@ -199,19 +199,19 @@ export default function Play() {
         <img
           src={bigfoot}
           alt="Monster"
-          className={`pixelated absolute bottom-[11%] h-[22%] -translate-x-1/2 ${running ? 'bob' : ''}`}
+          className={`pixelated absolute bottom-[11%] h-[34%] -translate-x-1/2 kiosk:h-[22%] ${running ? 'bob' : ''}`}
           style={{ left: `${monsterLeft}%` }}
         />
         <img
           src={explorer}
           alt="You"
-          className={`pixelated absolute bottom-[11%] h-[17%] -translate-x-1/2 ${running ? 'bob' : ''}`}
+          className={`pixelated absolute bottom-[11%] h-[26%] -translate-x-1/2 kiosk:h-[17%] ${running ? 'bob' : ''}`}
           style={{ left: `${explorerLeft}%` }}
         />
         {result && (
           <span
             key={question?.index}
-            className={`font-pixel float-up absolute bottom-[34%] text-base whitespace-nowrap [text-shadow:2px_2px_0_#000] ${result.correct ? 'text-emerald-300' : 'text-rose-400'}`}
+            className={`font-pixel float-up absolute bottom-[42%] text-xs whitespace-nowrap kiosk:bottom-[34%] kiosk:text-base [text-shadow:2px_2px_0_#000] ${result.correct ? 'text-emerald-300' : 'text-rose-400'}`}
             style={{ left: `${explorerLeft}%`, translate: '-50% 0' }}
           >
             {result.gapDeltaM >= 0 ? '+' : '−'}
@@ -224,9 +224,9 @@ export default function Play() {
       </div>
 
       {/* HUD: timer, escape track, gap */}
-      <div className="absolute inset-x-0 top-0 z-10 grid grid-cols-[auto_minmax(0,520px)_auto] items-center justify-center gap-3.5 px-6 pt-4">
+      <div className="absolute inset-x-0 top-0 z-10 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 px-3 pt-2.5 kiosk:grid-cols-[auto_minmax(0,520px)_auto] kiosk:justify-center kiosk:gap-3.5 kiosk:px-6 kiosk:pt-4">
         <span className={`${chip} ${remainingMs < 10_000 ? 'text-rose-400' : ''}`}>{(remainingMs / 1000).toFixed(1)}s</span>
-        <div className="relative h-[34px] rounded-md border-2 border-black bg-[#0d0619d9] shadow-[inset_0_0_0_2px_#3b2766]">
+        <div className="relative h-7 rounded-md border-2 border-black bg-[#0d0619d9] shadow-[inset_0_0_0_2px_#3b2766] kiosk:h-[34px]">
           <div
             className="absolute inset-y-1 left-1 rounded-sm bg-[#5b3c99]"
             style={{ width: `calc(${progress * 100}% - ${progress * 38}px)` }}
@@ -234,13 +234,13 @@ export default function Play() {
           <img
             src={bigfoot}
             alt=""
-            className="pixelated absolute top-1/2 h-6 -translate-x-1/2 -translate-y-1/2"
+            className="pixelated absolute top-1/2 h-5 -translate-x-1/2 -translate-y-1/2 kiosk:h-6"
             style={{ left: `calc(${trackMonster * 100}% - ${trackMonster * 36}px + 6px)` }}
           />
           <img
             src={explorer}
             alt=""
-            className="pixelated absolute top-1/2 h-5 -translate-x-1/2 -translate-y-1/2"
+            className="pixelated absolute top-1/2 h-4 -translate-x-1/2 -translate-y-1/2 kiosk:h-5"
             style={{ left: `calc(${progress * 100}% - ${progress * 36}px + 10px)` }}
           />
           <span
@@ -251,14 +251,14 @@ export default function Play() {
         <span className={`${chip} ${danger ? 'text-rose-400' : 'text-emerald-300'}`}>{gapM.toFixed(1)}m</span>
       </div>
 
-      {/* Question panel, floating over the cave */}
-      <section className="absolute top-[15%] left-1/2 z-10 flex w-[min(860px,88%)] -translate-x-1/2 flex-col gap-2.5 rounded-[14px] border-[3px] border-black bg-[#170d2be6] px-5 py-[18px] shadow-[inset_0_0_0_3px_#3b2766,0_12px_30px_#000a]">
+      {/* Question sheet: bottom 60% on phones, floating panel on kiosks */}
+      <section className="relative z-10 flex flex-1 shrink-0 flex-col gap-2.5 border-t-[3px] border-black bg-[#170d2b] p-3.5 pb-[calc(14px+env(safe-area-inset-bottom))] shadow-[inset_0_3px_0_#3b2766,0_-10px_24px_#0008] kiosk:absolute kiosk:top-[15%] kiosk:left-1/2 kiosk:w-[min(860px,88%)] kiosk:flex-none kiosk:-translate-x-1/2 kiosk:rounded-[14px] kiosk:border-[3px] kiosk:bg-[#170d2be6] kiosk:px-5 kiosk:py-[18px] kiosk:shadow-[inset_0_0_0_3px_#3b2766,0_12px_30px_#000a]">
         {!run || !question ? (
           <p className="font-quiz py-6 text-center text-2xl text-violet-300">Entering the cave…</p>
         ) : (
           <>
-            <h2 className="font-quiz text-center text-[26px] leading-tight font-medium [font-variant-ligatures:none]">{question.text}</h2>
-            <div className="mt-1 grid grid-cols-2 gap-2.5">
+            <h2 className="font-quiz text-center text-[22px] leading-tight font-medium kiosk:text-[26px] [font-variant-ligatures:none]">{question.text}</h2>
+            <div className="mt-auto grid grid-cols-1 gap-2 kiosk:mt-1 kiosk:grid-cols-2 kiosk:gap-2.5">
               {question.options.map((option, i) => {
                 let style = 'bg-[#33205a] shadow-[inset_0_-4px_0_#00000055,inset_0_0_0_2px_#6a4bb0] enabled:hover:bg-[#3f2a6d] enabled:active:translate-y-0.5'
                 if (result) {
@@ -270,10 +270,10 @@ export default function Play() {
                 }
                 return (
                   <button
-                    key={i}
+                    key={`${question.index}-${i}`}
                     disabled={busy || run.status !== 'question'}
                     onClick={() => void answer(i)}
-                    className={`flex min-h-[58px] items-center justify-center rounded-lg border-2 border-black px-3 py-2 text-center text-lg font-semibold transition-colors ${style}`}
+                    className={`flex min-h-[54px] items-center justify-center rounded-lg border-2 border-black px-3 py-2 text-center text-base font-semibold transition-colors kiosk:min-h-[58px] kiosk:text-lg ${style}`}
                   >
                     {option}
                   </button>

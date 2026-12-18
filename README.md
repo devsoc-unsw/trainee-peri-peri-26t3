@@ -6,8 +6,8 @@ wrong ones let it catch up. Last 90 seconds to escape.
 No accounts. Players type a nickname before their first run (or skip and get `player-4821`). The
 device remembers them, so reruns keep the same name. Best runs go on one global leaderboard.
 
-Every page and API route already exists but returns a placeholder. Each one has a `TODO` saying
-what to build.
+The game API works. The pages and the `/admin` routes are still placeholders, each with a `TODO`
+saying what to build.
 
 - `server/`: Express + TypeScript + Prisma (Postgres)
 - `client/`: React + Vite + Tailwind + React Router
@@ -52,7 +52,7 @@ To browse the database, run `npx prisma studio` from `server/`.
 
 ## Trying the API
 
-`GET /health` returns `{"ok":true}`. Every other route returns 501 until it's built. Routes that
+`GET /health` returns `{"ok":true}`. The `/admin` routes return 501 until they're built. Routes that
 need a player or admin return 401 without credentials. Use the seeded test player and the admin
 key from `.env`:
 
@@ -72,6 +72,9 @@ server/
   src/db.ts              shared Prisma client
   src/auth.ts            requirePlayer, optionalPlayer, requireAdmin
   src/modes/chase.ts     game rules
+  src/nickname.ts        nickname rules and profanity filter
+  src/ranking.ts         best run per player, in order
+  src/http.ts            helpers for reading request input
   src/routes/            one file per tag in openapi.yaml
 client/src/
   App.tsx                routes
@@ -92,22 +95,25 @@ Find one:
 grep -rn "TODO" server/src client/src
 ```
 
-Server TODOs are named after the `operationId` in `openapi.yaml`, e.g. `TODO(startRun)`. Look it
+Server TODOs are named after the `operationId` in `openapi.yaml`, e.g. `TODO(adminListEvents)`. Look it
 up there to see the request and response.
 
 Make a branch, replace the `res.status(501)` line with real code, test it, and open a PR. For
-example, `getMe`:
+example, `adminRetireQuestion`:
 
 ```ts
 import { prisma } from "../db.js";
+import { isUuid } from "../http.js";
 
-playersRouter.get("/players/me", requirePlayer, async (req, res) => {
-  const player = await prisma.player.findUnique({ where: { id: req.playerId } });
-  if (!player) {
-    res.status(404).json({ code: "not_found", message: "Player not found" });
+adminRouter.delete("/admin/questions/:questionId", requireAdmin, async (req, res) => {
+  const id = req.params.questionId;
+  const question = isUuid(id) && (await prisma.question.findUnique({ where: { id } }));
+  if (!question) {
+    res.status(404).json({ code: "not_found", message: "Question not found" });
     return;
   }
-  res.json({ playerId: player.id, nickname: player.nickname, createdAt: player.createdAt });
+  await prisma.question.update({ where: { id: question.id }, data: { active: false } });
+  res.status(204).end();
 });
 ```
 

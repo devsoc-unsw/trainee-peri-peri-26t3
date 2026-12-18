@@ -682,10 +682,10 @@ components:
         text: { type: string, maxLength: 140 }
         options:
           type: array
-          minItems: 4
+          minItems: 2
           maxItems: 4
-          description: Already shuffled for this run
-          items: { type: string, maxLength: 60 }
+          description: 4 options, shuffled for this run, or 2 for yes/no and true/false, which keep their order
+          items: { type: string, maxLength: 120 }
         category: { $ref: "#/components/schemas/QuestionCategory" }
 
     RunStatus:
@@ -961,9 +961,10 @@ components:
         text: { type: string, maxLength: 140 }
         options:
           type: array
-          minItems: 4
+          minItems: 2
           maxItems: 4
-          items: { type: string, maxLength: 60 }
+          description: 4 options, or 2 for yes/no and true/false
+          items: { type: string, maxLength: 120 }
         correctIndex: { type: integer, minimum: 0, maximum: 3 }
         fact: { type: string, maxLength: 240 }
         learnMoreUrl: { type: string, format: uri }
@@ -979,9 +980,10 @@ components:
         text: { type: string, maxLength: 140 }
         options:
           type: array
-          minItems: 4
+          minItems: 2
           maxItems: 4
-          items: { type: string, maxLength: 60 }
+          description: 4 options, or 2 for yes/no and true/false
+          items: { type: string, maxLength: 120 }
         correctIndex: { type: integer, minimum: 0, maximum: 3 }
         fact: { type: string, maxLength: 240 }
         learnMoreUrl: { type: string, format: uri }

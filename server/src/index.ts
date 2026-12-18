@@ -1,5 +1,5 @@
 import cors from "cors";
-import express, { type NextFunction, type Request, type Response } from "express";
+import express from "express";
 
 import { adminRouter } from "./routes/admin.js";
 import { eventsRouter } from "./routes/events.js";
@@ -26,14 +26,29 @@ app.use((_req, res) => {
   res.status(404).json({ code: "not_found", message: "No such route" });
 });
 
-// Express needs all four parameters to treat this as an error handler.
-app.use((error: { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
-  if (error.status && error.status < 500) {
-    res.status(error.status).json({ code: "bad_request", message: "Could not read the request body" });
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status =
+    typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
+      ? err.status
+      : null;
+  if (err instanceof SyntaxError && status === 400) {
+    res.status(400).json({ code: "invalid_json", message: "Malformed JSON body" });
     return;
   }
-  console.error(error);
-  res.status(500).json({ code: "internal_error", message: "Something went wrong" });
+  if (status === 400) {
+    res.status(400).json({ code: "bad_request", message: "Bad request" });
+    return;
+  }
+  if (status === 413) {
+    res.status(413).json({ code: "payload_too_large", message: "Request body is too large" });
+    return;
+  }
+  if (status === 415) {
+    res.status(415).json({ code: "unsupported_media_type", message: "Unsupported media type" });
+    return;
+  }
+  console.error(err);
+  res.status(500).json({ code: "internal_error", message: "Internal server error" });
 });
 
 const port = Number(process.env.PORT ?? 8787);

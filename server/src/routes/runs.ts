@@ -10,9 +10,9 @@ import {
   CHASE_INFO,
   isEaten,
   nextQuestionId,
-  optionOrder,
   scoreAnswer,
   settle,
+  shuffledOptionOrder,
 } from "../modes/chase.js";
 import { rankedBestRuns } from "../ranking.js";
 import { findCurrentEvent } from "./events.js";
@@ -94,8 +94,29 @@ async function toQuestionJson(run: Run) {
     questionId: question.id,
     index: run.answered + 1,
     text: question.text,
-    options: optionOrder(run.id, question.id).map((index) => question.options[index]),
+    options: run.currentOptionOrder.map((index) => question.options[index]),
     category: question.category,
+  };
+}
+
+// While the fact card is open, the answer just given, so a reload can show the card again.
+async function toLastAnswerJson(run: Run) {
+  if (run.status !== "fact" || !run.factOpenedAt) return {};
+  const answer = await prisma.answer.findFirstOrThrow({
+    where: { runId: run.id },
+    orderBy: { createdAt: "desc" },
+    include: { question: true },
+  });
+  return {
+    lastAnswer: {
+      correct: answer.correct,
+      correctIndex: run.currentOptionOrder.indexOf(answer.question.correctIndex),
+      fact: answer.question.fact,
+      learnMoreUrl: answer.question.learnMoreUrl ?? undefined,
+      gapDeltaM: answer.gapDeltaM,
+      responseMs: answer.responseMs,
+    },
+    pauseEndsAt: new Date(run.factOpenedAt.getTime() + CHASE_CONFIG.factPauseCapMs),
   };
 }
 
@@ -129,6 +150,7 @@ async function toRunJson(run: Run, now: Date) {
       serverTime: now,
     },
     question: await toQuestionJson(run),
+    ...(await toLastAnswerJson(run)),
     result: await toResultJson(run),
   };
 }
@@ -186,6 +208,7 @@ runsRouter.post("/runs", requirePlayer, async (req, res) => {
       mode,
       gapM: CHASE_CONFIG.startGapM,
       currentQuestionId: question.id,
+      currentOptionOrder: shuffledOptionOrder(),
       questionShownAt: startedAt,
       startedAt,
     },
@@ -234,7 +257,7 @@ runsRouter.get("/runs/:runId", requirePlayer, async (req, res) => {
 
 runsRouter.post("/runs/:runId/answers", requirePlayer, async (req, res) => {
   const now = new Date();
-  const { questionId, choiceIndex } = req.body ?? {};
+  const { questionId, index, choiceIndex } = req.body ?? {};
   const loaded = await findRun(req.params.runId, req.playerId);
   if (!loaded) {
     res.status(404).json(NOT_FOUND);
@@ -252,7 +275,7 @@ runsRouter.post("/runs/:runId/answers", requirePlayer, async (req, res) => {
     res.status(409).json({ code: "run_not_active", message, run: await toRunJson(run, now) });
     return;
   }
-  if (questionId !== run.currentQuestionId) {
+  if (questionId !== run.currentQuestionId || index !== run.answered + 1) {
     const message = "That isn't the current question";
     res.status(409).json({ code: "wrong_question", message, run: await toRunJson(run, now) });
     return;
@@ -263,7 +286,7 @@ runsRouter.post("/runs/:runId/answers", requirePlayer, async (req, res) => {
   }
 
   const question = await prisma.question.findUniqueOrThrow({ where: { id: questionId } });
-  const order = optionOrder(run.id, question.id);
+  const order = run.currentOptionOrder;
   const pickedIndex = order[choiceIndex];
   const correct = pickedIndex === question.correctIndex;
   const responseMs = runningMs(run, now);
@@ -272,18 +295,20 @@ runsRouter.post("/runs/:runId/answers", requirePlayer, async (req, res) => {
   const { gapDeltaM, ...breakdown } = score;
   const eaten = isEaten(state);
 
+  const changes = {
+    status: eaten ? ("eaten" as const) : ("fact" as const),
+    gapM: state.gapM,
+    streak: state.streak,
+    answered: run.answered + 1,
+    correct: run.correct + (correct ? 1 : 0),
+    elapsedMs,
+    questionShownAt: null,
+    factOpenedAt: now,
+    ...(eaten && { outcome: "eaten" as const, survivedMs: elapsedMs, finishedAt: now }),
+  };
+
   const saved = await prisma.$transaction(async (tx) => {
-    const updated = await saveRun(tx, run, {
-      status: eaten ? "eaten" : "fact",
-      gapM: state.gapM,
-      streak: state.streak,
-      answered: run.answered + 1,
-      correct: run.correct + (correct ? 1 : 0),
-      elapsedMs,
-      questionShownAt: null,
-      factOpenedAt: now,
-      ...(eaten && { outcome: "eaten", survivedMs: elapsedMs, finishedAt: now }),
-    });
+    const updated = await saveRun(tx, run, changes);
     if (!updated) return false;
     // Save the index in question.options, not the shuffled one, so stats can compare answers.
     await tx.answer.create({
@@ -292,8 +317,8 @@ runsRouter.post("/runs/:runId/answers", requirePlayer, async (req, res) => {
     return true;
   });
 
-  const latest = await prisma.run.findUniqueOrThrow({ where: { id: run.id } });
   if (!saved) {
+    const latest = await prisma.run.findUniqueOrThrow({ where: { id: run.id } });
     const active = latest.status === "question" || latest.status === "fact";
     const error = active
       ? { code: "wrong_question", message: "This question was already answered" }
@@ -309,7 +334,8 @@ runsRouter.post("/runs/:runId/answers", requirePlayer, async (req, res) => {
     gapDeltaM,
     breakdown,
     responseMs,
-    run: await toRunJson(latest, now),
+    // The run as this answer left it. A restart a moment later may already have abandoned it.
+    run: await toRunJson({ ...run, ...changes }, now),
   });
 });
 
@@ -357,6 +383,7 @@ runsRouter.post("/runs/:runId/continue", requirePlayer, async (req, res) => {
     gapM: state.gapM,
     elapsedMs,
     currentQuestionId: question.id,
+    currentOptionOrder: shuffledOptionOrder(),
     questionShownAt: shownAt,
     factOpenedAt: null,
   });

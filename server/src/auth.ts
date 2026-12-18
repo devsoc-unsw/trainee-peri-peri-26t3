@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 import type { NextFunction, Request, Response } from "express";
 
@@ -44,7 +44,14 @@ export async function optionalPlayer(req: Request, _res: Response, next: NextFun
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const key = req.header("X-Admin-Key");
-  if (!key || key !== process.env.ADMIN_KEY) {
+  const expected = process.env.ADMIN_KEY;
+  if (!key || !expected) {
+    res.status(401).json({ code: "unauthorized", message: "Missing or invalid admin key" });
+    return;
+  }
+  const a = Buffer.from(key);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
     res.status(401).json({ code: "unauthorized", message: "Missing or invalid admin key" });
     return;
   }

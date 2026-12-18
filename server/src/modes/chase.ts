@@ -1,7 +1,7 @@
 // Rules for "chase" mode, from "Distance rules" in openapi.yaml. Keep database code out of here.
 // Another mode would get its own file, picked by run.mode.
 
-import { createHash, randomInt } from "node:crypto";
+import { randomInt } from "node:crypto";
 
 export const CHASE_CONFIG = {
   durationMs: 90_000, // length of a run (answering time only)
@@ -9,7 +9,7 @@ export const CHASE_CONFIG = {
   correctM: 20, // metres gained for a right answer
   speedBonusMaxM: 15, // for an instant answer, falling to 0 at speedBonusWindowMs
   speedBonusWindowMs: 5_000,
-  streakThreshold: 3, // right answers in a row before streakMultiplier applies
+  streakThreshold: 3, // consecutive right answers needed for streakMultiplier to apply
   streakMultiplier: 1.5,
   wrongM: 30, // metres lost for a wrong answer
   monsterSpeedMps: 1,
@@ -49,6 +49,13 @@ export function scoreAnswer(
   responseMs: number,
 ): { state: ChaseState; score: AnswerScore } {
   const monsterGainM = monsterGain(responseMs);
+  // Caught before answering: the answer doesn't count.
+  if (state.gapM - monsterGainM <= 0) {
+    return {
+      state: { gapM: 0, streak: 0 },
+      score: { gapDeltaM: -state.gapM, baseM: 0, speedBonusM: 0, streakMultiplier: 1, monsterGainM, lungeM: 0 },
+    };
+  }
 
   let baseM = 0;
   let speedBonusM = 0;
@@ -58,7 +65,7 @@ export function scoreAnswer(
     const speed = Math.max(0, 1 - responseMs / CHASE_CONFIG.speedBonusWindowMs);
     baseM = CHASE_CONFIG.correctM;
     speedBonusM = CHASE_CONFIG.speedBonusMaxM * speed;
-    if (state.streak >= CHASE_CONFIG.streakThreshold) streakMultiplier = CHASE_CONFIG.streakMultiplier;
+    if (state.streak + 1 >= CHASE_CONFIG.streakThreshold) streakMultiplier = CHASE_CONFIG.streakMultiplier;
   } else {
     lungeM = CHASE_CONFIG.wrongM;
   }
@@ -81,13 +88,11 @@ export function nextQuestionId(allIds: string[], askedIds: string[]): string {
   return pool[randomInt(pool.length)];
 }
 
-// The order a question's options are shown in: order[shownIndex] is the index in question.options.
-// Worked out from the ids, so it stays the same for the whole run without being saved.
-export function optionOrder(runId: string, questionId: string): number[] {
-  const bytes = createHash("sha256").update(`${runId}:${questionId}`).digest();
+// A random order to show a question's options in: order[shownIndex] is the index in question.options.
+export function shuffledOptionOrder(): number[] {
   const order = [0, 1, 2, 3];
   for (let i = order.length - 1; i > 0; i--) {
-    const j = bytes[i] % (i + 1);
+    const j = randomInt(i + 1);
     [order[i], order[j]] = [order[j], order[i]];
   }
   return order;

@@ -58,9 +58,11 @@ model Run {
   /// Answering time only; fact-card pauses don't count.
   elapsedMs Int       @default(0)
 
-  currentQuestionId String?   @db.Uuid
-  questionShownAt   DateTime?
-  factOpenedAt      DateTime?
+  currentQuestionId  String?   @db.Uuid
+  /// Shuffled order of Question.options (e.g. [2, 0, 3, 1]) for currentQuestionId.
+  currentOptionOrder Int[]     @default([])
+  questionShownAt    DateTime?
+  factOpenedAt       DateTime?
 
   outcome    RunOutcome?
   survivedMs Int?
@@ -68,6 +70,10 @@ model Run {
   finishedAt DateTime?
 
   answers Answer[]
+
+  @@index([playerId])
+  @@index([status, finishedAt])
+  @@index([eventId])
 }
 
 model Question {
@@ -97,11 +103,15 @@ model Answer {
   run         Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
   questionId  String   @db.Uuid
   question    Question @relation(fields: [questionId], references: [id])
+  /// Original index in Question.options (0-3), mapped back via Run.currentOptionOrder.
   choiceIndex Int
   correct     Boolean
   responseMs  Int
   gapDeltaM   Float
   createdAt   DateTime @default(now())
+
+  @@index([runId])
+  @@index([questionId])
 }
 
 model Event {

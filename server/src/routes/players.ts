@@ -13,6 +13,11 @@ function toPlayerJson(player: Player) {
   return { playerId: player.id, nickname: player.nickname, createdAt: player.createdAt };
 }
 
+playersRouter.get("/players", (_req, res) => {
+  // TODO(listPlayers): Return all non-hidden players as { playerId, nickname, createdAt }[].
+  res.status(501).json({ code: "not_implemented", message: "listPlayers is not implemented yet" });
+});
+
 // TODO(rate limits): 429 when one device or IP creates too many players. Booth devices may share
 // one campus Wi-Fi IP, so keep any per-IP limit generous.
 playersRouter.post("/players", async (req, res) => {
@@ -29,6 +34,7 @@ playersRouter.post("/players", async (req, res) => {
   res.status(201).json({ ...toPlayerJson(player), playerToken });
 });
 
+// Must come before /players/:playerId.
 playersRouter.get("/players/me", requirePlayer, async (req, res) => {
   const player = await prisma.player.findUniqueOrThrow({ where: { id: req.playerId } });
   res.json(toPlayerJson(player));
@@ -46,4 +52,9 @@ playersRouter.patch("/players/me", requirePlayer, async (req, res) => {
     data: { nickname: result.nickname },
   });
   res.json(toPlayerJson(player));
+});
+
+playersRouter.get("/players/:playerId", (_req, res) => {
+  // TODO(getPlayer): Return { playerId, nickname, createdAt } for :playerId, or 404 if missing.
+  res.status(501).json({ code: "not_implemented", message: "getPlayer is not implemented yet" });
 });

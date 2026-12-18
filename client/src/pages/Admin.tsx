@@ -9,15 +9,14 @@ export default function Admin() {
         'Admin key input; keep it in state, not localStorage',
         'Questions: list with stats, add, edit, retire, import CSV',
         'Events: list and create',
-        'Players: hide/unhide, delete',
+        'Players: view list',
         'Stats',
       ]}
       endpoints={[
         'GET/POST /admin/questions',
         'PATCH/DELETE /admin/questions/{questionId}',
         'POST /admin/questions/import',
-        'PUT /admin/players/{playerId}/hidden',
-        'DELETE /admin/players/{playerId}',
+        'GET /players',
         'GET/POST /admin/events',
         'GET /admin/stats',
       ]}

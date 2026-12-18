@@ -1,8 +1,9 @@
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500&family=Press+Start+2P&display=swap');
 @import "tailwindcss";
 
 @theme {
   --font-pixel: "Press Start 2P", ui-monospace, monospace;
+  --font-quiz: "Pixelify Sans", ui-sans-serif, sans-serif;
 }
 
 html,
@@ -23,4 +24,17 @@ body,
 
 .bob {
   animation: bob 0.4s ease-in-out infinite;
+}
+
+@keyframes float-up {
+  from { opacity: 1; translate: 0 0; }
+  to { opacity: 0; translate: 0 -40px; }
+}
+
+.float-up {
+  animation: float-up 0.7s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bob, .float-up { animation: none; }
 }

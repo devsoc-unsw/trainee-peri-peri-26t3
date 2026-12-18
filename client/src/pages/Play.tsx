@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router'
 import { ApiError, api } from '../api.ts'
 import bigfoot from '../assets/bigfoot.png'
 import caveScroller from '../assets/cave-scroller.png'
+import endScreen from '../assets/end-screen.png'
 import explorer from '../assets/explorer.png'
 import { clearIdentity } from '../identity.ts'
 import { ensurePlayer } from '../player.ts'
@@ -36,7 +37,7 @@ export default function Play() {
   const [config, setConfig] = useState<GameConfig>(DEFAULT_CONFIG)
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const [question, setQuestion] = useState<Question | null>(null) // stays visible under the fact card
+  const [question, setQuestion] = useState<Question | null>(null)
   const [chosen, setChosen] = useState<number | null>(null)
   const [result, setResult] = useState<AnswerResult | null>(null) // set while the answer is flashing
   const [lastFact, setLastFact] = useState<FactCard | null>(null) // one line under the next question
@@ -171,104 +172,113 @@ export default function Play() {
     )
   }
 
-  const inFact = run?.status === 'fact'
+  const running = run?.status === 'question' && !result
   const danger = gapM < 15
 
   // Scene positions, as % of the scene width.
-  const explorerLeft = 68
-  const monsterLeft = explorerLeft - (Math.min(gapM, SCENE_MAX_GAP_M) / SCENE_MAX_GAP_M) * 64
-  // Progress bar: the explorer runs toward the exit; the monster trails by the gap.
+  const explorerLeft = 74
+  const monsterLeft = explorerLeft - 12 - (Math.min(gapM, SCENE_MAX_GAP_M) / SCENE_MAX_GAP_M) * 58
+  // Escape track: the explorer runs toward the exit; the monster trails by the gap.
   const progress = elapsedMs / config.durationMs
   const monsterProgress = Math.max(0, progress - gapM / 300)
 
-  return (
-    <main className="flex min-h-screen flex-col items-center bg-[#170d2b] px-3 py-4 text-violet-50">
-      <div className="flex w-full max-w-lg flex-col gap-3">
-        {/* HUD */}
-        <div className="font-pixel flex items-center justify-between text-xs">
-          <span className={remainingMs < 10_000 ? 'text-rose-300' : 'text-violet-100'}>
-            ⏱ {(remainingMs / 1000).toFixed(1)}s
-          </span>
-          <span className={danger ? 'text-rose-300' : 'text-emerald-300'}>{gapM.toFixed(1)} m</span>
-          <span className="text-amber-300">{(run?.streak ?? 0) >= 3 ? `🔥 x1.5` : `streak ${run?.streak ?? 0}`}</span>
-        </div>
+  const chip = 'font-pixel rounded-md border-2 border-black bg-[#0d0619d9] px-2.5 py-2 text-[13px] whitespace-nowrap shadow-[inset_0_0_0_2px_#3b2766]'
 
-        {/* Progress bar */}
-        <div className="relative h-8 rounded-full bg-violet-950 ring-1 ring-violet-700">
-          <div className="absolute inset-y-0 left-0 rounded-full bg-violet-700/60" style={{ width: `${progress * 100}%` }} />
-          <span className="font-pixel absolute top-1/2 right-2 -translate-y-1/2 text-[8px] text-amber-300">EXIT</span>
-          <img
-            src={bigfoot}
-            alt=""
-            className="pixelated absolute top-1/2 h-7 -translate-x-1/2 -translate-y-1/2"
-            style={{ left: `${Math.max(3, monsterProgress * 92)}%` }}
+  return (
+    <main className="relative h-dvh overflow-hidden bg-[#170d2b] text-violet-50">
+      {/* Chase scene, full screen */}
+      <div
+        className="pixelated absolute inset-0"
+        style={{
+          backgroundImage: `url(${caveScroller})`,
+          backgroundSize: 'auto 100%',
+          backgroundRepeat: 'repeat-x',
+          backgroundPositionX: `${-(elapsedMs / 1000) * SCROLL_PX_PER_SECOND}px`,
+        }}
+      >
+        <img
+          src={bigfoot}
+          alt="Monster"
+          className={`pixelated absolute bottom-[11%] h-[22%] -translate-x-1/2 ${running ? 'bob' : ''}`}
+          style={{ left: `${monsterLeft}%` }}
+        />
+        <img
+          src={explorer}
+          alt="You"
+          className={`pixelated absolute bottom-[11%] h-[17%] -translate-x-1/2 ${running ? 'bob' : ''}`}
+          style={{ left: `${explorerLeft}%` }}
+        />
+        {result && (
+          <span
+            key={question?.index}
+            className={`font-pixel float-up absolute bottom-[34%] -translate-x-1/2 text-base whitespace-nowrap [text-shadow:2px_2px_0_#000] ${result.correct ? 'text-emerald-300' : 'text-rose-400'}`}
+            style={{ left: `${explorerLeft}%` }}
+          >
+            {result.gapDeltaM >= 0 ? '+' : '−'}
+            {Math.abs(result.gapDeltaM).toFixed(1)}m
+          </span>
+        )}
+        {gapM >= SCENE_MAX_GAP_M && (
+          <span className="font-pixel absolute bottom-[12%] left-3 text-[10px] text-emerald-300 [text-shadow:1px_1px_0_#000]">
+            Monster far behind
+          </span>
+        )}
+        <div
+          className={`pointer-events-none absolute inset-0 transition-shadow duration-300 ${danger ? 'animate-pulse shadow-[inset_0_0_60px_10px_#ff2b56aa]' : ''}`}
+        />
+      </div>
+
+      {/* HUD: timer, escape track, gap */}
+      <div className="absolute inset-x-0 top-0 z-10 grid grid-cols-[auto_minmax(0,520px)_auto] items-center justify-center gap-3.5 px-6 pt-4">
+        <span className={`${chip} ${remainingMs < 10_000 ? 'text-rose-400' : ''}`}>{(remainingMs / 1000).toFixed(1)}s</span>
+        <div className="relative h-[34px] rounded-md border-2 border-black bg-[#0d0619d9] shadow-[inset_0_0_0_2px_#3b2766]">
+          <div
+            className="absolute inset-y-1 left-1 rounded-sm bg-[#5b3c99]"
+            style={{ width: `calc(${progress * 100}% - ${progress * 38}px)` }}
           />
           <img
-            src={explorer}
+            src={bigfoot}
             alt=""
             className="pixelated absolute top-1/2 h-6 -translate-x-1/2 -translate-y-1/2"
-            style={{ left: `${Math.max(6, progress * 92)}%` }}
-          />
-        </div>
-
-        {/* Chase scene */}
-        <div
-          className={`relative h-36 overflow-hidden rounded-xl ring-2 ${danger ? 'ring-rose-500' : 'ring-violet-800'}`}
-          style={{
-            backgroundImage: `url(${caveScroller})`,
-            backgroundSize: 'auto 100%',
-            backgroundRepeat: 'repeat-x',
-            backgroundPositionX: `${-(elapsedMs / 1000) * SCROLL_PX_PER_SECOND}px`,
-            imageRendering: 'pixelated',
-          }}
-        >
-          <img
-            src={bigfoot}
-            alt="Monster"
-            className={`pixelated absolute bottom-3 h-20 -translate-x-1/2 ${inFact ? '' : 'bob'}`}
-            style={{ left: `${monsterLeft}%` }}
+            style={{ left: `calc(${Math.max(0.03, monsterProgress) * 100}% - ${monsterProgress * 36}px + 6px)` }}
           />
           <img
             src={explorer}
-            alt="You"
-            className={`pixelated absolute bottom-3 h-16 -translate-x-1/2 ${inFact ? '' : 'bob'}`}
-            style={{ left: `${explorerLeft}%` }}
+            alt=""
+            className="pixelated absolute top-1/2 h-5 -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `calc(${progress * 100}% - ${progress * 36}px + 10px)` }}
           />
-          {gapM >= SCENE_MAX_GAP_M && (
-            <span className="font-pixel absolute top-2 left-2 text-[8px] text-emerald-300">MONSTER FAR BEHIND</span>
-          )}
+          <span
+            className="pixelated absolute inset-y-[3px] right-[3px] w-[30px] rounded-[3px] bg-cover bg-center shadow-[0_0_0_1px_#000]"
+            style={{ backgroundImage: `url(${endScreen})` }}
+          />
         </div>
+        <span className={`${chip} ${danger ? 'text-rose-400' : 'text-emerald-300'}`}>{gapM.toFixed(1)}m</span>
+      </div>
 
-        {!run && <p className="py-10 text-center text-violet-300">Entering the cave…</p>}
-
-        {/* Question */}
-        {run && question && (
-          <section className="flex flex-col gap-3">
-            {result ? (
-              <p className={`font-pixel text-xs ${result.correct ? 'text-emerald-300' : 'text-rose-300'}`}>
-                {result.correct ? 'CORRECT!' : 'WRONG!'} {result.gapDeltaM >= 0 ? '+' : ''}
-                {result.gapDeltaM.toFixed(1)} m
-              </p>
-            ) : (
-              <p className="text-xs text-violet-400">Question {question.index}</p>
-            )}
-            <h2 className="text-lg leading-snug font-semibold">{question.text}</h2>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {/* Question panel, floating over the cave */}
+      <section className="absolute top-[15%] left-1/2 z-10 flex w-[min(860px,88%)] -translate-x-1/2 flex-col gap-2.5 rounded-[14px] border-[3px] border-black bg-[#170d2be6] px-5 py-[18px] shadow-[inset_0_0_0_3px_#3b2766,0_12px_30px_#000a]">
+        {!run || !question ? (
+          <p className="font-quiz py-6 text-center text-2xl text-violet-300">Entering the cave…</p>
+        ) : (
+          <>
+            <h2 className="font-quiz text-center text-[26px] leading-tight font-medium">{question.text}</h2>
+            <div className="mt-1 grid grid-cols-2 gap-2.5">
               {question.options.map((option, i) => {
-                let style = 'bg-violet-800 hover:bg-violet-700 active:bg-violet-600'
+                let style = 'bg-[#33205a] shadow-[inset_0_-4px_0_#00000055,inset_0_0_0_2px_#6a4bb0] enabled:hover:bg-[#3f2a6d] enabled:active:translate-y-0.5'
                 if (result) {
-                  if (i === result.correctIndex) style = 'bg-emerald-600'
-                  else if (i === chosen) style = 'bg-rose-700'
-                  else style = 'bg-violet-900 opacity-60'
+                  if (i === result.correctIndex) style = 'bg-[#138a6c] shadow-[inset_0_0_0_2px_#3fe0b5]'
+                  else if (i === chosen) style = 'bg-[#8f2340] shadow-[inset_0_0_0_2px_#ff5d7a]'
+                  else style = 'bg-[#33205a] opacity-45'
                 } else if (i === chosen) {
-                  style = 'bg-violet-600'
+                  style = 'bg-[#4a2f80] shadow-[inset_0_0_0_2px_#6a4bb0]'
                 }
                 return (
                   <button
                     key={i}
                     disabled={busy || run.status !== 'question'}
                     onClick={() => void answer(i)}
-                    className={`rounded-lg px-4 py-3 text-left text-base transition-colors ${style}`}
+                    className={`flex min-h-[58px] items-center justify-center rounded-lg border-2 border-black px-3 py-2 text-center text-lg font-semibold transition-colors ${style}`}
                   >
                     {option}
                   </button>
@@ -276,17 +286,16 @@ export default function Play() {
               })}
             </div>
             {lastFact && !result && (
-              <p className="text-sm text-violet-300">
-                <span className={lastFact.correct ? 'text-emerald-300' : 'text-rose-300'}>
+              <p className="text-center text-[13px] leading-snug text-[#b6a6d8]">
+                <span className={`font-semibold ${lastFact.correct ? 'text-emerald-300' : 'text-rose-400'}`}>
                   {lastFact.correct ? '✓' : '✗'}
                 </span>{' '}
                 {lastFact.fact}
               </p>
             )}
-          </section>
+          </>
         )}
-
-      </div>
+      </section>
     </main>
   )
 }

@@ -6,6 +6,9 @@ import bigfoot from '../assets/bigfoot.png'
 import caveScroller from '../assets/cave-scroller.png'
 import { clearIdentity, getIdentity } from '../identity.ts'
 
+const button =
+  'font-pixel flex items-center justify-center rounded-[10px] border-[3px] border-black active:translate-y-1 active:shadow-[0_2px_0_#000] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-white kiosk:min-w-[230px]'
+
 export default function Title() {
   useEffect(() => {
     if (!getIdentity()) return
@@ -17,8 +20,8 @@ export default function Title() {
 
   return (
     <main
-      className="pixelated cave-pan relative h-dvh overflow-hidden bg-[#170d2b] bg-repeat-x"
-      style={{ backgroundImage: `url(${caveScroller})`, backgroundSize: 'auto 100%' }}
+      className="pixelated cave-pan relative h-dvh overflow-hidden bg-[#170d2b] bg-[length:auto_100%] bg-repeat-x"
+      style={{ backgroundImage: `url(${caveScroller})` }}
     >
       <div className="absolute bottom-[9%] left-1/2 h-[6dvh] w-[60vw] -translate-x-1/2 bg-[radial-gradient(closest-side,#00000088,transparent)] kiosk:w-[26vw]" />
       <div className="absolute inset-x-0 bottom-[11%] flex justify-center">
@@ -32,13 +35,13 @@ export default function Title() {
         <div className="mt-[10dvh] flex w-[min(300px,82%)] flex-col gap-3.5 kiosk:mt-[8dvh] kiosk:w-auto kiosk:flex-row kiosk:gap-[22px]">
           <Link
             to="/play"
-            className="font-pixel flex min-h-[72px] items-center justify-center rounded-[10px] border-[3px] border-black bg-[#ffc65c] text-xl text-[#2a1600] shadow-[inset_0_-6px_0_#d98a1f,0_6px_0_#000] active:translate-y-1 active:shadow-[0_2px_0_#000] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-white kiosk:min-w-[230px]"
+            className={`${button} min-h-[72px] bg-[#ffc65c] text-xl text-[#2a1600] shadow-[inset_0_-6px_0_#d98a1f,0_6px_0_#000]`}
           >
             PLAY
           </Link>
           <Link
             to="/leaderboard"
-            className="font-pixel flex min-h-[62px] items-center justify-center rounded-[10px] border-[3px] border-black bg-[#33205a] text-[13px] text-[#f1eaff] shadow-[inset_0_-6px_0_#22143f,inset_0_0_0_2px_#6a4bb0,0_6px_0_#000] active:translate-y-1 active:shadow-[0_2px_0_#000] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-white kiosk:min-w-[230px]"
+            className={`${button} min-h-[62px] bg-[#33205a] text-[13px] text-[#f1eaff] shadow-[inset_0_-6px_0_#22143f,inset_0_0_0_2px_#6a4bb0,0_6px_0_#000]`}
           >
             LEADERBOARD
           </Link>

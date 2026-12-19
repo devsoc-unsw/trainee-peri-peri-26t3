@@ -38,7 +38,8 @@ body,
   animation: float-up 0.7s ease-out forwards;
 }
 
-/* Title screen: the cave drifts left one full tile (5760 x 1080 art) per minute, and the monster stomps. */
+/* Title screen: the cave drifts left one full tile (5760 x 1080 art) per minute, and the monster stomps.
+   The tile width assumes the panning element is full height (h-dvh), as Title's <main> is. */
 @keyframes cave-pan {
   to { background-position-x: calc(-5760 / 1080 * 100dvh); }
 }

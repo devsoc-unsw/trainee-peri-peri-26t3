@@ -38,6 +38,23 @@ body,
   animation: float-up 0.7s ease-out forwards;
 }
 
+/* Title screen: the cave drifts left one full tile (5760 x 1080 art) per minute, and the monster stomps. */
+@keyframes cave-pan {
+  to { background-position-x: calc(-5760 / 1080 * 100dvh); }
+}
+
+.cave-pan {
+  animation: cave-pan 60s linear infinite;
+}
+
+@keyframes stomp {
+  50% { translate: 0 -3%; }
+}
+
+.stomp {
+  animation: stomp 0.9s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .bob, .float-up { animation: none; }
+  .bob, .float-up, .cave-pan, .stomp { animation: none; }
 }

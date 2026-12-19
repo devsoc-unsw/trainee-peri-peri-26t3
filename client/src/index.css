@@ -1,6 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500&family=Press+Start+2P&display=swap');
 @import "tailwindcss";
 
+/* Wide landscape screens (booth kiosk, laptop, phone held sideways) get the floating-panel layout. */
+@custom-variant kiosk (@media (min-width: 640px) and (min-aspect-ratio: 4/3));
+
 @theme {
   --font-pixel: "Press Start 2P", ui-monospace, monospace;
   --font-quiz: "Pixelify Sans", ui-sans-serif, sans-serif;

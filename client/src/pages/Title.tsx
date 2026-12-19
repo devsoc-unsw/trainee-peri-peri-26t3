@@ -1,69 +1,52 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect } from 'react'
+import { Link } from 'react-router'
 
 import { ApiError, api } from '../api.ts'
 import bigfoot from '../assets/bigfoot.png'
-import explorer from '../assets/explorer.png'
-import LeaderboardTable from '../components/LeaderboardTable.tsx'
-import Screen from '../components/Screen.tsx'
+import caveScroller from '../assets/cave-scroller.png'
 import { clearIdentity, getIdentity } from '../identity.ts'
-import type { Leaderboard } from '../types.ts'
+
+const button =
+  'font-pixel flex items-center justify-center rounded-[10px] border-[3px] border-black active:translate-y-1 active:shadow-[0_2px_0_#000] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-white kiosk:min-w-[230px]'
 
 export default function Title() {
-  const navigate = useNavigate()
-  const [identity, setIdentity] = useState(getIdentity())
-  const [board, setBoard] = useState<Leaderboard | null>(null)
-
   useEffect(() => {
-    api<Leaderboard>('/leaderboard?limit=3').then(setBoard).catch(() => setBoard(null))
-    if (getIdentity()) {
-      // A stale token (e.g. the database was reset) means this device starts again.
-      api('/players/me').catch((error) => {
-        if (error instanceof ApiError && error.status === 401) {
-          clearIdentity()
-          setIdentity(null)
-        }
-      })
-    }
+    if (!getIdentity()) return
+    // A stale token (e.g. the database was reset) means this device starts again.
+    api('/players/me').catch((error) => {
+      if (error instanceof ApiError && error.status === 401) clearIdentity()
+    })
   }, [])
 
   return (
-    <Screen>
-      <header className="mt-6 flex flex-col items-center gap-4 text-center">
-        <h1 className="font-pixel text-3xl text-amber-300 sm:text-4xl">DEVDASH</h1>
-        <p className="font-pixel text-xs leading-relaxed text-violet-200">Are you ready to escape?</p>
-        <div className="flex items-end gap-6 py-4">
-          <img src={bigfoot} alt="Bigfoot" className="pixelated bob h-24" />
-          <img src={explorer} alt="Explorer" className="pixelated h-20" />
-        </div>
-        <p className="text-violet-200">
-          A monster is chasing you through the cave. Answer fast to pull ahead, and survive 90 seconds to escape.
-        </p>
-      </header>
+    <main
+      className="pixelated cave-pan relative h-dvh overflow-hidden bg-[#170d2b] bg-[length:auto_100%] bg-repeat-x"
+      style={{ backgroundImage: `url(${caveScroller})` }}
+    >
+      <div className="absolute bottom-[9%] left-1/2 h-[6dvh] w-[60vw] -translate-x-1/2 bg-[radial-gradient(closest-side,#00000088,transparent)] kiosk:w-[26vw]" />
+      <div className="absolute inset-x-0 bottom-[11%] flex justify-center">
+        <img src={bigfoot} alt="Cave monster" className="pixelated stomp h-[27dvh] kiosk:h-[30dvh]" />
+      </div>
 
-      <button
-        onClick={() => navigate('/play')}
-        className="font-pixel rounded-xl bg-amber-400 px-6 py-5 text-lg text-violet-950 shadow-[0_6px_0_#b45309] active:translate-y-1 active:shadow-[0_2px_0_#b45309]"
-      >
-        PLAY
-      </button>
-
-      {identity && (
-        <p className="text-center text-sm text-violet-300">
-          Playing as <span className="font-semibold text-violet-50">{identity.nickname}</span> ·{' '}
-          <Link to="/join" className="text-amber-300 underline">
-            change
+      <div className="absolute inset-0 flex flex-col items-center px-[22px] pt-[16dvh] kiosk:pt-[12dvh]">
+        <h1 className="font-pixel text-[clamp(28px,11vw,60px)] leading-none tracking-[0.02em] text-[#ffc65c] [text-shadow:0_4px_0_#b45309,4px_4px_0_#000,-3px_-3px_0_#000,3px_-3px_0_#000,-3px_4px_0_#000,0_10px_0_#000] kiosk:text-[clamp(40px,9vw,96px)]">
+          DEVDASH
+        </h1>
+        <div className="mt-[10dvh] flex w-[min(300px,82%)] flex-col gap-3.5 kiosk:mt-[8dvh] kiosk:w-auto kiosk:flex-row kiosk:gap-[22px]">
+          <Link
+            to="/play"
+            className={`${button} min-h-[72px] bg-[#ffc65c] text-xl text-[#2a1600] shadow-[inset_0_-6px_0_#d98a1f,0_6px_0_#000]`}
+          >
+            PLAY
           </Link>
-        </p>
-      )}
-
-      <section className="flex flex-col gap-3">
-        <h2 className="font-pixel text-center text-xs text-violet-300">TOP ESCAPEES</h2>
-        {board ? <LeaderboardTable entries={board.entries} /> : <p className="text-center text-violet-400">Loading…</p>}
-        <Link to="/leaderboard" className="text-center text-sm text-amber-300 underline">
-          Full leaderboard
-        </Link>
-      </section>
-    </Screen>
+          <Link
+            to="/leaderboard"
+            className={`${button} min-h-[62px] bg-[#33205a] text-[13px] text-[#f1eaff] shadow-[inset_0_-6px_0_#22143f,inset_0_0_0_2px_#6a4bb0,0_6px_0_#000]`}
+          >
+            LEADERBOARD
+          </Link>
+        </div>
+      </div>
+    </main>
   )
 }

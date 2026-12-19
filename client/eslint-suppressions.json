@@ -1,0 +1,12 @@
+{
+  "src/pages/Play.tsx": {
+    "state-machines/one-stage-value": {
+      "count": 1
+    }
+  },
+  "src/types.ts": {
+    "state-machines/one-stage-value": {
+      "count": 1
+    }
+  }
+}

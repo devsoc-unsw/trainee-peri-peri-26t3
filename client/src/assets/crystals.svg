@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 66 62" shape-rendering="crispEdges">
+  <defs>
+    <g id="shard">
+      <path fill="#37d6e0" d="M0 32V8h2V4h2V0h2v4h2v4h2v24Z"/>
+      <path fill="#c9ffff" d="M4 0h2v8H4v4H2v16H0V8h2V4h2Z"/>
+      <path fill="#6176ce" d="M6 8h4v24H6Z"/>
+      <path fill="#392f74" d="M0 30h2v-2h4v-2h4v6H0Z"/>
+    </g>
+  </defs>
+  <use href="#shard" transform="translate(5 3) scale(1.6)"/>
+  <use href="#shard" transform="translate(24 24)"/>
+  <use href="#shard" transform="translate(39 37) scale(.6)"/>
+  <path fill="#483777" d="M0 41h8v6h9v-3h4v7h10v-4h5v8h12v-4h6v7h9v4H0Z"/>
+  <path fill="#21193e" d="M0 48h8v5h14v5h20v4H0Z"/>
+  <path fill="#e8feff" d="M31 7h2v3h3v2h-3v3h-2v-3h-3v-2h3Zm16 17h2v2h-2Z"/>
+</svg>
